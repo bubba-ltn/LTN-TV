@@ -41,7 +41,7 @@ Logos are in `assets/`. The app is built from the BackWhenTV player; setting `lt
 
 ## Updates
 
-LTN TV checks GitHub for a newer release a few seconds after it starts and every 6 hours. When there is one it asks; Enter / Y downloads the installer and runs it, Esc / N waits. Press U (or use the tray menu) to check now. The portable build opens the release page instead.
+LTN TV checks GitHub for a newer release a few seconds after it starts and every 6 hours. When there is one it asks; Enter / Y downloads the update and installs it silently (no installer pages), then LTN TV opens again by itself; Esc / N waits. Press U (or use the tray menu) to check now. The portable build opens the release page instead. Live streams that are vertical (phone-shaped) are never switched to; the channel keeps playing its programming.
 
 ## Changing what a channel plays (the 2-hour rule)
 

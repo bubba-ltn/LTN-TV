@@ -785,7 +785,7 @@ function updGo() {
   if (updGoing) return;
   if (updPortable) { window.bw.updateGo(); updClose(); return; }
   updGoing = true;
-  $("#utitle").textContent = "DOWNLOADING UPDATE"; $("#usub").textContent = "LTN TV will close and the installer will start."; $("#ubar").style.display = "block"; $("#ubar i").style.width = "0";
+  $("#utitle").textContent = "DOWNLOADING UPDATE"; $("#usub").textContent = "LTN TV will restart by itself when the update is installed."; $("#ubar").style.display = "block"; $("#ubar i").style.width = "0";
   $("#uyes").style.display = "none"; $("#uno").style.display = "none"; $("#uhelp").style.display = "none";
   window.bw.updateGo();
 }

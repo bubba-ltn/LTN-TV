@@ -302,8 +302,13 @@ async function ytLive(id) {
       if (m) {
         const w = /watch\?v=([\w-]{11})/.exec(m[1]);
         if (!w) return { live: false }; // canonical is the channel page: nothing live
-        if (/"isLive":true/.test(buf)) { const t = /<title>([^<]*)<\/title>/.exec(buf); return { live: true, vid: w[1], title: t ? t[1].replace(/ - YouTube$/, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'") : "" }; }
-        if (buf.length > m.index + 150000) return { live: false }; // a watch page that is not live: an old stream
+        if (/"isLive":true/.test(buf)) {
+          const d = /"width":(\d+),"height":(\d+),"quality"/.exec(buf); // the stream's own picture size, once the page has told us
+          if (d && +d[2] > +d[1]) return { live: false, vertical: true }; // a vertical (phone-shaped) stream: never switched to
+          if (d || buf.length > 1400000) { const t = /<title>([^<]*)<\/title>/.exec(buf); return { live: true, vid: w[1], title: t ? t[1].replace(/ - YouTube$/, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'") : "" }; }
+          // no size yet: keep reading for it
+        }
+        else if (buf.length > m.index + 150000) return { live: false }; // a watch page that is not live: an old stream
       }
       if (buf.length > 1500000) break;
     }
