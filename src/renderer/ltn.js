@@ -813,7 +813,7 @@ function playYt(ch, gen, owner) { // owner: the channel being watched, when it i
   ltnTunedLive = isLive(ch); ltnTunedSig = ltnSig(owner || ch);
   clearInterval(ytCtl); ytCtl = null; ytSched = null; ytSchedActive = false;
   { const tl = ltnTwFor(ch); if (tl) return ltnTwitchShow(tl, gen); } // a Twitch channel of this channel is live: show that stream
-  if (ltnTunedLive) return ytShow(ytEmbed("live_stream?channel=" + ch.ytid), gen);
+  if (ltnTunedLive) { const lv = ltnLiveMap[ch.ytid]; return ytShow(ytEmbed(lv && lv.vid ? lv.vid : "live_stream?channel=" + ch.ytid), gen); } // the live video itself; the channel-live address is only the fallback (YouTube often refuses it)
   if (ch.yt.sched) { // the shared shuffled schedule; if the list cannot be loaded, fall back to the plain playlist
     loadingOn(true);
     ltnGetSchedule(ch).then((sch) => {
