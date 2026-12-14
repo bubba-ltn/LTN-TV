@@ -252,8 +252,11 @@ ipcMain.on("update-go", async () => {
     if (total && got < total) throw new Error("download was cut short");
     send("update-progress", 100);
     log("update downloaded", file);
-    // /S = no installer pages (it reuses the folder LTN TV is already in); --updated = open LTN TV again when it is done
-    const inst = require("child_process").spawn(file, ["/S", "--updated"], { detached: true, stdio: "ignore" });
+    // /S = no installer pages (it reuses the folder LTN TV is already in). A small helper waits for the installer to finish and then opens LTN TV again
+    // from the same place, so the update never leaves the app closed. (If the installer also reopens it, the second copy just brings the first forward.)
+    const exe = app.getPath("exe");
+    const line = 'start /wait "" "' + file + '" /S --updated & ping -n 3 127.0.0.1 >nul & start "" "' + exe + '"';
+    const inst = require("child_process").spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", '"' + line + '"'], { detached: true, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true });
     inst.on("error", (e) => { log("update: installer would not start", e.message); send("update-failed", "The installer could not be started: " + e.message); updBusy = false; });
     inst.unref();
     await new Promise((ok) => setTimeout(ok, 700)); // a start failure is reported before we close
