@@ -288,6 +288,39 @@ function ltnTwOver(login) {
   ltnLiveChanged();
 }
 // Is this YouTube channel live? Its /live page names a watch link only while a stream is on. The page is huge, so stop reading once we know.
+// What a watch page says: live now?, picture size, title. Reads only as far as it needs to.
+async function ytWatchInfo(vid) {
+  const ctl = new AbortController();
+  try {
+    const r = await fetch("https://www.youtube.com/watch?v=" + vid, { signal: ctl.signal, cache: "no-store", headers: { "Accept-Language": "en-US" } });
+    const rd = r.body.getReader(), dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { done, value } = await rd.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const live = /"isLive":true/.test(buf), d = /"width":(\d+),"height":(\d+),"quality"/.exec(buf);
+      if (live && d || buf.length > 1500000) {
+        const t = /<title>([^<]*)<\/title>/.exec(buf);
+        return { live, w: d ? +d[1] : 0, h: d ? +d[2] : 0, title: t ? t[1].replace(/ - YouTube$/, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'") : "" };
+      }
+    }
+  } finally { ctl.abort(); }
+  return { live: false, w: 0, h: 0, title: "" };
+}
+// A channel can stream twice at once (a vertical one for phones and a widescreen one). The /live page may name the vertical one, so look through the
+// channel's streams for a live widescreen video. None: not live as far as LTN TV is concerned.
+async function ytLiveWide(id, skip) {
+  try {
+    const html = await fetch("https://www.youtube.com/channel/" + id + "/streams?hl=en&gl=US", { cache: "no-store", headers: { "Accept-Language": "en-US" } }).then((r) => r.text());
+    const ids = [...new Set([...html.matchAll(/"videoId":"([\w-]{11})"/g)].map((m) => m[1]))].filter((v) => v !== skip).slice(0, 5);
+    for (const v of ids) {
+      const i = await ytWatchInfo(v);
+      if (i.live && i.w >= i.h) return { live: true, vid: v, title: i.title };
+    }
+  } catch { /* nothing found */ }
+  return { live: false, vertical: true };
+}
 async function ytLive(id) {
   const ctl = new AbortController();
   const r = await fetch("https://www.youtube.com/channel/" + id + "/live", { signal: ctl.signal, cache: "no-store", headers: { "Accept-Language": "en-US" } });
@@ -304,7 +337,7 @@ async function ytLive(id) {
         if (!w) return { live: false }; // canonical is the channel page: nothing live
         if (/"isLive":true/.test(buf)) {
           const d = /"width":(\d+),"height":(\d+),"quality"/.exec(buf); // the stream's own picture size, once the page has told us
-          if (d && +d[2] > +d[1]) return { live: false, vertical: true }; // a vertical (phone-shaped) stream: never switched to
+          if (d && +d[2] > +d[1]) return ytLiveWide(id, w[1]); // a vertical (phone-shaped) stream is never shown; look for the same channel's widescreen one
           if (d || buf.length > 1400000) { const t = /<title>([^<]*)<\/title>/.exec(buf); return { live: true, vid: w[1], title: t ? t[1].replace(/ - YouTube$/, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'") : "" }; }
           // no size yet: keep reading for it
         }
