@@ -30,18 +30,21 @@ body.web #screen:fullscreen { width: 100%; height: 100%; }
 body.web #webinfo { padding: 12px 12px 0; }
 body.web #wpcnote { width: 100%; margin: 0 0 8px; padding: 8px 12px; white-space: normal; text-align: left; border-color: var(--cyan); }
 body.web #wpchint { margin: 0 0 8px; font-size: 14px; color: var(--lav); }
-body.web #wpchint.strong { padding: 8px 12px; font-size: 16px; font-weight: 700; color: #fff; border: 2px solid var(--cyan); border-radius: 6px; }
+body.web #wpchint.strong { padding: 8px 12px; font-size: 16px; font-weight: 700; color: #fff; border: 2px solid var(--cyan); border-radius: var(--r-m); }
 body.web #webchannel { font-size: 14px; font-weight: 700; color: var(--cyan); margin: 0; }
 body.web #webtitle { margin: 2px 0; font-size: 20px; line-height: 1.25; }
 body.web #webnext, body.web #webstatus { margin: 2px 0; font-size: 15px; color: var(--lav); }
 body.web #webstatus:empty, body.web #webnext:empty { display: none; }
 body.web .bar { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
-body.web button { font: inherit; font-size: 15px; font-weight: 700; color: #fff; background: #2a1258; border: 2px solid #6f55b8; border-radius: 6px; min-height: 44px; min-width: 44px; padding: 0 14px; white-space: nowrap; cursor: pointer; }
+body.web button { font: inherit; font-size: 15px; font-weight: 700; color: #fff; background: #2a1258; border: 2px solid #6f55b8; border-radius: var(--r-m); transition: var(--sel-move); min-height: 44px; min-width: 44px; padding: 0 14px; white-space: nowrap; cursor: pointer; }
 body.web button[aria-pressed="true"] { border-color: var(--cyan); }
 body.web #wnext { background: var(--cyan); border-color: var(--cyan); color: var(--ink); }
 body.web #weblist { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 12px; }
 body.web #weblist button { display: grid; grid-template-columns: 2.6em minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center; text-align: left; padding: 6px 10px; border-color: transparent; }
-body.web #weblist button[aria-current="true"] { border-color: var(--mag); background: #3d1673; }
+body.web #weblist button[aria-current="true"] { border-color: var(--mag); background: var(--white-sel); color: var(--sel-ink); }
+body.web #weblist button[aria-current="true"] :is(.wnum, .wnow) { color: var(--sel-ink); }
+body.web #weblist button[aria-current="true"] .wlive { color: #8a0018; }
+@media (prefers-reduced-motion: reduce) { body.web button { transition: none; } }
 body.web .wnum { grid-row: span 2; font-size: 20px; color: var(--cyan); }
 body.web .wname, body.web .wnow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body.web .wnow { grid-column: 2; font-weight: 400; font-size: 14px; color: var(--lav); }
@@ -84,4 +87,7 @@ body.web .lmsg { font-size: 20px; }
   body.web main > * { grid-column: 1; }
   body.web #weblist { grid-column: 2; grid-row: 1 / span 4; max-height: 100vh; overflow: auto; padding: 12px; }
   body.web #screen, body.web[data-screen="tw"] #screen { height: max(300px, min((100vw - 320px) * .5625, 100vh - 190px)); }
+  /* beside the list the picture is smaller than the window: rounded, and square again at full screen */
+  body.web #screen { margin: 12px 0 0 12px; width: calc(100% - 12px); overflow: hidden; border-radius: var(--r-l); transition: border-radius .25s ease; }
+  body.web #screen:fullscreen { margin: 0; width: 100%; border-radius: 0; }
 }
