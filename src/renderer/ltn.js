@@ -738,14 +738,34 @@ function ytShow(src, gen) {
   f.src = src;
   if (!PLATFORM.web) ytReveal(f);
 }
-// Black until the video is running (6 s at most, so an advert or a problem is never kept out of sight), then a 500 ms fade (index.html).
+// Black with a filling squircle until the video is running (6 s at most, so an advert or a problem is never kept out of sight), then a 500 ms
+// fade (index.html). YouTube gives no percentage before it plays, so the fill follows the steps it does report (page loaded, player answering,
+// buffering, playing): it creeps towards the next step and never passes it, and is only full once the video runs.
+let bufTimer = null;
 function ytReveal(f) {
+  const box = $("#ytload"), since = Date.now();
+  let level = 0.04, loaded = false, done = 0;
+  const show = () => {
+    box.style.setProperty?.("--level", 103 - level * 108 + "px");
+    box.setAttribute?.("aria-valuenow", Math.round(level * 100));
+  };
   f.classList.add("veil");
-  const since = Date.now(), timer = setInterval(() => {
-    if (f.isConnected && ytInfo.playerState !== 1 && Date.now() - since < 6000) return;
-    clearInterval(timer);
+  box.hidden = true;
+  show();
+  box.hidden = false;
+  f.addEventListener("load", () => { loaded = true; }, { once: true });
+  clearInterval(bufTimer);
+  bufTimer = setInterval(() => {
+    if (!f.isConnected) return clearInterval(bufTimer);
+    const state = ytInfo.playerState;
+    if (!done && (state === 1 || Date.now() - since >= 6000)) done = Date.now();
+    const next = state === 3 ? 0.94 : state != null ? 0.8 : loaded ? 0.6 : 0.35;
+    level = done ? Math.min(1, level + 0.12) : level + Math.max(0, next - level) * 0.04;
+    show();
+    if (!done || level < 1 || Date.now() - done < 350) return; // let it be seen full
+    clearInterval(bufTimer);
     f.classList.remove("veil");
-  }, 50);
+  }, 40);
 }
 function playYt(ch, gen, owner) { // owner: the channel being watched, when it is borrowing this one's programme
   loadingOn(false);

@@ -115,12 +115,14 @@ function build({ out = path.join(ROOT, "web-dist", "watch"), api = API } = {}) {
   fs.copyFileSync(path.join(SRC, "renderer", "ltn-wordmark.png"), path.join(out, "ltn-wordmark.png"));
   fs.copyFileSync(path.join(SRC, "icon.png"), path.join(out, "icon.png"));
   fs.copyFileSync(path.join(SRC, "renderer", "bg.webp"), path.join(out, "bg.webp"));
+  fs.copyFileSync(path.join(SRC, "renderer", "bible.svg"), path.join(out, "bible.svg"));
+  fs.copyFileSync(path.join(SRC, "renderer", "news.svg"), path.join(out, "news.svg"));
   return out;
 }
 
 /** Local preview only: this computer, this folder, at /watch/. */
 function serve(dir, port) {
-  const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webp": "image/webp" };
+  const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml" };
   return http.createServer((req, res) => {
     const url = new URL(req.url, "http://localhost").pathname;
     if (url === "/watch" || url === "/") return res.writeHead(302, { Location: "/watch/" }).end();

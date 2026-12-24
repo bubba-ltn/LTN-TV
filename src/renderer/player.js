@@ -69,7 +69,7 @@ function banner() {
   $("#bnum").textContent = channel.num;
   $("#bname").textContent = channel.name;
   $("#btitle").textContent = line.t || "";
-  $("#bnext").textContent = line.n ? "NEXT: " + line.n : "";
+  $("#bnext").textContent = line.n ? "NEXT: " + line.n.replace(/^Up next: /, "") : ""; // the schedule's own wording already says it
   $("#bclock").textContent = clock(Date.now());
   $("#upnext").classList.remove("on");
   $("#banner").classList.add("on");
@@ -172,7 +172,7 @@ function typeDigit(digit) {
     typed = "";
     box.style.display = "none";
     if (found < 0) return;
-    closeGuide();
+    closeGuide(found !== tuned);
     select(found);
   }, !longer ? 300 : typed.length === 1 ? 1800 : 700);
 }
@@ -230,6 +230,16 @@ function make(tag, className, text) {
   if (text !== undefined) node.textContent = text;
   return node;
 }
+/** For lists that are rebuilt from scratch: each box starts from the look it had, so selecting and deselecting still ease (index.html). */
+function redraw(parent, nodes) {
+  const boxes = () => [...parent.querySelectorAll("[data-key]")];
+  const before = new Map(boxes().map((n) => { const s = getComputedStyle(n); return [n.dataset.key, [s.backgroundColor, s.color, s.boxShadow]]; }));
+  parent.replaceChildren(...nodes);
+  const held = boxes().filter((n) => before.has(n.dataset.key));
+  for (const n of held) [n.style.backgroundColor, n.style.color, n.style.boxShadow] = before.get(n.dataset.key);
+  void parent.offsetWidth; // the old look is now the starting point
+  for (const n of held) n.style.backgroundColor = n.style.color = n.style.boxShadow = "";
+}
 function programmeAt(channel, moment) {
   const from = moment >= gEdge && moment < gEdge + SPAN ? gEdge : halfHourBefore(moment);
   const list = ltnPrograms(channel, from, from + SPAN);
@@ -240,6 +250,7 @@ function openGuide() {
   if (!channels.length) return;
   setPlayerControls(false);
   hideBanner();
+  endGuideFade();
   mode = "guide";
   gCh = tuned;
   gTime = nowSeconds();
@@ -252,15 +263,28 @@ function openGuide() {
   renderGuide();
   requestPreview();
 }
-function closeGuide() {
+function closeGuide(changing = false) { // changing: another channel follows, so its player fades in too
   if (mode !== "guide") return;
   mode = "tv";
+  const fade = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (fade) {
+    document.body.classList.toggle("fresh", changing || !playerUp());
+    document.body.classList.add("guideout");
+    $("#guide").classList.add("out");
+    guideFade = setTimeout(endGuideFade, 500);
+  }
   document.body.classList.remove("gmode");
   $("#guide").classList.remove("on");
   clearPreview();
 }
+let guideFade = null;
+function endGuideFade() {
+  clearTimeout(guideFade);
+  document.body.classList.remove("guideout", "fresh");
+  $("#guide").classList.remove("out");
+}
 function watch(index) {
-  closeGuide();
+  closeGuide(index !== tuned);
   select(index);
 }
 
@@ -277,8 +301,8 @@ function guideLogo(channel) {
     return img;
   };
   if (channel.kind === "ltn" || channel.id === "ltn-bible") {
-    slot.classList.add("own"); // both have the same icon, so a word tells them apart
-    slot.append(picture("../icon.png"), make("span", "gname", channel.name.replace(/^LTN (DAILY )?/, "")));
+    slot.classList.add("own"); // LTN's own two have their own marks; the name is on the button and the picture
+    slot.append(picture(channel.id === "ltn-bible" ? "bible.svg" : "news.svg"));
     return slot;
   }
   const ytid = channel.ytid || (channel.kind === "twitch" ? LTN.playsId : "");
@@ -319,6 +343,7 @@ function guideRow(index, now) {
     const block = make("button", "blk");
     block.type = "button";
     block.tabIndex = -1;
+    block.dataset.key = channel.id + "@" + p.s;
     block.classList.toggle("sel", selected);
     block.classList.toggle("live", p.s <= now && now < p.e);
     block.classList.toggle("cont", before);
@@ -395,7 +420,15 @@ function renderGuide() {
     if (at === list.length - 1 || at + 1 === group) row.classList.add("last"); // last of its section
     drawn.push(row);
   }
-  rows.replaceChildren(...drawn);
+  const nowAt = ((now - gEdge) / SPAN) * 100; // the play head: one piece in the time row, one down each lane
+  if (nowAt >= 0 && nowAt <= 100) {
+    for (const lane of [$("#gticks"), ...drawn.map((n) => n.querySelector(".gtrack")).filter(Boolean)]) {
+      const head = make("i", "gnow");
+      head.style.left = nowAt + "%";
+      lane.append(head);
+    }
+  }
+  redraw(rows, drawn);
   guideInfo(now);
   $("#gprev").hidden = gCh === tuned && playerUp(); // the real player is docked there instead
 }
@@ -572,10 +605,11 @@ function renderSettings() {
   const fit = Math.max(5, Math.floor(list.clientHeight / (innerHeight * 0.066)));
   sTop = Math.max(0, Math.min(Math.max(Math.min(sTop, sSel), sSel - fit + 1), rows.length - fit));
   const typing = sEdit?.box === document.activeElement;
-  list.replaceChildren(...rows.slice(sTop, sTop + fit).map((row, offset) => {
+  redraw(list, rows.slice(sTop, sTop + fit).map((row, offset) => {
     const index = sTop + offset, editing = sEdit && index === sSel;
     const line = make(editing ? "div" : "button", index === sSel ? "srow sel" : "srow");
     if (!editing) line.type = "button";
+    line.dataset.key = row.l;
     const value = make("span", "sv", editing ? undefined : row.v);
     if (editing) value.append(editBox());
     line.append(make("span", "sl", row.l), value);
