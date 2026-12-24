@@ -51,6 +51,7 @@ const CHROME = `</div>
   </div>
   <nav id="weblist" aria-label="Channels"></nav>
   <footer>
+    <a href="${SITE}/terms/" target="_blank" rel="noopener noreferrer">Terms of Service</a>
     <a href="${API}/privacy" target="_blank" rel="noopener noreferrer">Privacy notice</a>
     <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a>
     <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>

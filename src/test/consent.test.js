@@ -79,10 +79,10 @@ test("a new user, and one updated from before the agreement, see the screen and 
   }
 });
 
-test("the screen's links open only the three documents", async () => {
+test("the screen's links open only the four documents", async () => {
   const a = await launch(null);
   try {
-    for (const name of ["privacy", "youtube", "google", "toString", "https://evil.example"]) a.send("open-legal", name);
+    for (const name of ["terms", "privacy", "youtube", "google", "toString", "https://evil.example"]) a.send("open-legal", name);
     assert.deepEqual(a.opened, Object.values(LEGAL_LINKS));
     const html = read("renderer/agree.html");
     for (const [name, url] of Object.entries(LEGAL_LINKS)) assert.ok(html.includes(`href="${url}" data-doc="${name}"`), name);
@@ -126,22 +126,22 @@ test("arrows move between links and buttons, a stray or held Enter does not agre
   const chosen = [];
   let active, key;
   const item = (name) => ({ name, dataset: { doc: name }, on: null, addEventListener(t, fn) { this.on = fn; }, focus() { active = this; } });
-  const all = ["privacy", "youtube", "google", "agree", "quit"].map(item);
+  const all = ["terms", "privacy", "youtube", "google", "agree", "quit"].map(item);
   vm.runInNewContext(read("renderer/agree.js"), {
-    document: { querySelectorAll: (q) => (q.includes("button") ? all : all.slice(0, 3)), getElementById: (id) => all.find((x) => x.name === id), get activeElement() { return active; } },
+    document: { querySelectorAll: (q) => (q.includes("button") ? all : all.slice(0, 4)), getElementById: (id) => all.find((x) => x.name === id), get activeElement() { return active; } },
     addEventListener: (t, fn) => { key = fn; },
     window: { bw: { agree: () => chosen.push("agree"), quit: () => chosen.push("quit"), openLegal: (n) => chosen.push(n) } },
   });
   const press = (k, more = {}) => { let stopped = false; key({ key: k, preventDefault: () => { stopped = true; }, ...more }); return stopped; };
-  assert.equal(active.name, "privacy");
+  assert.equal(active.name, "terms");
   press("ArrowUp"); assert.equal(active.name, "quit");
-  press("ArrowRight"); assert.equal(active.name, "privacy");
-  for (let i = 0; i < 3; i++) press("ArrowDown");
+  press("ArrowRight"); assert.equal(active.name, "terms");
+  for (let i = 0; i < 4; i++) press("ArrowDown");
   assert.equal(active.name, "agree");
   assert.equal(press("Enter", { repeat: true }), true);
   for (const k of ["s", "g", "q", "u", "Escape", " ", "Tab", "Enter"]) assert.equal(press(k), false, k); // left to the browser
   for (const x of all) x.on({ preventDefault() {} });
-  assert.deepEqual(chosen, ["privacy", "youtube", "google", "agree", "quit"]);
+  assert.deepEqual(chosen, ["terms", "privacy", "youtube", "google", "agree", "quit"]);
 });
 
 test("the screen loads nothing from outside, and is packaged", () => {

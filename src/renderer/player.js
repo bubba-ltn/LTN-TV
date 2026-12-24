@@ -469,6 +469,7 @@ function settingRows() {
     { l: "ADVERTISE WITH US", v: "OPENS BROWSER", link: true, tog: () => appOnly("openPage", () => bridge.openPage("advertise")) },
     { l: "JOIN LTN TV", v: "OPENS BROWSER", link: true, tog: () => appOnly("openPage", () => bridge.openPage("join")) },
     { l: "PRIVACY NOTICE", v: "OPENS BROWSER", link: true, tog: () => appOnly("openPrivacy", () => bridge.openPrivacy()) },
+    { l: "LTN TV TERMS OF SERVICE", v: "OPENS BROWSER", link: true, tog: () => appOnly("openLegal", () => bridge.openLegal("terms")) },
     { l: "YOUTUBE TERMS OF SERVICE", v: "OPENS BROWSER", link: true, tog: () => appOnly("openLegal", () => bridge.openLegal("youtube")) },
     { l: "TOGGLE FULLSCREEN NOW", v: "ENTER", tog: () => fullscreen() },
     { l: "CLOSE SETTINGS", v: "", tog: () => closeSettings() },
