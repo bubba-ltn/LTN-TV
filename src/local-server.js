@@ -5,7 +5,7 @@ const http = require("http");
 const path = require("path");
 const fs = require("fs");
 
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".png": "image/png", ".json": "application/json" };
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".png": "image/png", ".webp": "image/webp", ".json": "application/json" };
 
 function handler(root) {
   return (req, res) => {

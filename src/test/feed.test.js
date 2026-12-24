@@ -347,3 +347,47 @@ test("the app asks only for the three documents, sends the ETag, and tells 'none
   next = { status: 200, body: "x".repeat(200 * 1024) };
   await assert.rejects(feeds("shared", "live"), /too large/);
 });
+
+const newsWith = (logos) => JSON.stringify({ v: 1, generated: NOW, videos: [], posts: [], logos });
+const PIC = "https://yt3.ggpht.com/ytc/AIdro_x=s240-c-k-c0x00ffffff-no-rj";
+
+test("channel pictures: ltnLogo gives the address from the feed, and \"\" for anything else", async () => {
+  const { p, fetch } = setup();
+  const logo = (id) => p.run(`ltnLogo(${JSON.stringify(id)})`);
+  assert.equal(logo(UC), "");
+  await fetch("news", newsWith({ [UC]: PIC, [OTHER]: "https://lh3.googleusercontent.com/a-/b=s88" }));
+  assert.equal(logo(UC), PIC);
+  assert.equal(logo(OTHER), "https://lh3.googleusercontent.com/a-/b=s88");
+  for (const id of ["", "nope", "__proto__", "constructor"]) assert.equal(logo(id), "", id);
+  for (const bad of ["http://yt3.ggpht.com/a", "https://evil.example/a", "https://yt3.ggpht.com.evil.example/a", "https://evilgoogleusercontent.com/a", "https://yt3.ggpht.com@evil.example/a",
+    "https://yt3.ggpht.com:8443/a", "https://yt3.ggpht.com/a'b", "https://yt3.ggpht.com/a)b", "javascript:alert(1)", "data:image/png;base64,AA", 7, null, "https://yt3.ggpht.com/" + "a".repeat(500)]) {
+    await fetch("news", newsWith({ [UC]: bad }));
+    assert.equal(logo(UC), "", String(bad));
+  }
+  for (const logos of [undefined, null, "x", [PIC]]) {
+    await fetch("news", newsWith(logos));
+    assert.equal(logo(UC), "");
+    assert.ok(p.run("ltnFeedNews()"), "the rest of the news is still used");
+  }
+});
+
+test("channel pictures: from the saved copy too, past the news freshness limit, but not past 30 days", async () => {
+  const first = setup();
+  await first.fetch("news", newsWith({ [UC]: PIC }));
+  const restored = () => {
+    const { p } = setup();
+    for (const [k, v] of first.p.stored) p.stored.set(k, v);
+    return p;
+  };
+  const p = restored();
+  p.clock.now += 2 * 86400000;
+  p.run("ltnFeedRestore()");
+  assert.equal(p.run(`ltnLogo('${UC}')`), PIC);
+  assert.equal(p.run("ltnFeedNews()"), null);
+  p.clock.now += 29 * 86400000;
+  assert.equal(p.run(`ltnLogo('${UC}')`), "");
+  const late = restored();
+  late.clock.now += 31 * 86400000;
+  late.run("ltnFeedRestore()");
+  assert.equal(late.run(`ltnLogo('${UC}')`), "");
+});

@@ -736,6 +736,16 @@ function ytShow(src, gen) {
     }, 1000);
   };
   f.src = src;
+  if (!PLATFORM.web) ytReveal(f);
+}
+// Black until the video is running (6 s at most, so an advert or a problem is never kept out of sight), then a 500 ms fade (index.html).
+function ytReveal(f) {
+  f.classList.add("veil");
+  const since = Date.now(), timer = setInterval(() => {
+    if (f.isConnected && ytInfo.playerState !== 1 && Date.now() - since < 6000) return;
+    clearInterval(timer);
+    f.classList.remove("veil");
+  }, 50);
 }
 function playYt(ch, gen, owner) { // owner: the channel being watched, when it is borrowing this one's programme
   loadingOn(false);
