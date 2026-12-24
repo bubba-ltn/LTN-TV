@@ -13,14 +13,14 @@ function allowed(url, hosts) {
  * Open a request and hand back the response as a stream.
  * @param {{request: Function}} net
  * @param {string} url
- * @param {{hosts: string[], method?: "GET"|"HEAD", headers?: Record<string,string>, timeoutMs?: number}} opts
+ * @param {{hosts: string[], headers?: Record<string,string>, timeoutMs?: number}} opts
  * @returns {Promise<{status: number, url: string, headers: Record<string, string|string[]>, stream: AsyncIterable<Buffer>, close: () => void}>}
  */
-function open(net, url, { hosts, method = "GET", headers = {}, timeoutMs = 20000 }) {
+function open(net, url, { hosts, headers = {}, timeoutMs = 20000 }) {
   return new Promise((resolve, reject) => {
     if (!allowed(url, hosts)) return reject(new Error("address not allowed"));
     let finalUrl = url, done = false, timer = null;
-    const req = net.request({ url, method, redirect: "manual", useSessionCookies: false, cache: "no-store" });
+    const req = net.request({ url, redirect: "manual", useSessionCookies: false, cache: "no-store" });
     const close = () => { if (done) return; done = true; clearTimeout(timer); try { req.abort(); } catch { /* already finished */ } };
     const fail = (e) => { if (done) return; close(); reject(e); };
     timer = setTimeout(() => fail(new Error("timed out")), timeoutMs);

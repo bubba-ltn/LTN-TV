@@ -76,18 +76,9 @@ test("feeds take ids, not addresses", async () => {
   const seen = [];
   const feed = createFeeds(fakeNet({ "https://lovethynerd.com/feed": { body: "<rss/>" } }, seen));
   assert.equal(await feed("siteFeed"), "<rss/>");
-  for (const args of [["ytFeed", "https://evil.example"], ["ytPlaylist", "PL../../x"], ["ytLive", "abc"], ["ytIsShort", "a&b=c"], ["twitch", "a/b", "title"], ["twitch", "abc", "../x"], ["spotify", "x"]]) await assert.rejects(feed(...args), /bad id/, args.join(" "));
-  for (const name of ["fetch", "toString", "__proto__", "constructor"]) await assert.rejects(feed(name, "https://evil.example"), /unknown feed/, name);
+  for (const args of [["ytFeed", "https://evil.example"], ["ytFeed", "PL../../x"], ["twitch", "a/b", "title"], ["twitch", "abc", "../x"], ["spotify", "x"]]) await assert.rejects(feed(...args), /bad id/, args.join(" "));
+  for (const name of ["ytPlaylist", "ytLive", "ytIsShort", "fetch", "toString", "__proto__", "constructor"]) await assert.rejects(feed(name, "https://evil.example"), /unknown feed/, name);
   assert.deepEqual(seen, ["https://lovethynerd.com/feed"]);
-});
-
-test("a Short is told apart by where YouTube sends it", async () => {
-  const feed = createFeeds(fakeNet({
-    "https://www.youtube.com/shorts/aaaaaaaaaaa": { status: 200 },
-    "https://www.youtube.com/shorts/bbbbbbbbbbb": { redirect: "https://www.youtube.com/watch?v=bbbbbbbbbbb" },
-  }));
-  assert.equal(await feed("ytIsShort", "aaaaaaaaaaa"), true);
-  assert.equal(await feed("ytIsShort", "bbbbbbbbbbb"), false);
 });
 
 test("only this repository's installer for this tag is offered", () => {

@@ -89,7 +89,7 @@ test("after it, only the shared feed and the config are read: nothing is scraped
   assert.equal((await p.bw.feed("shared", "news")).gone, true);
   await assert.rejects(p.bw.feed("shared", "schedule"));
   await p.bw.feed("config");
-  for (const name of ["ytFeed", "ytPlaylist", "ytIsShort", "ytLive", "siteFeed", "outreach", "twitch", "spotify"]) await assert.rejects(p.bw.feed(name, "x"), /not on the web/);
+  for (const name of ["ytFeed", "siteFeed", "outreach", "twitch", "spotify"]) await assert.rejects(p.bw.feed(name, "x"), /not on the web/);
   await assert.rejects(p.bw.feed("shared", "../config"));
   assert.ok(p.asked.every((u) => /^https:\/\/api\.test\/(config\.json|feed\/v1\/\w+\.json)$/.test(u)), p.asked.join());
   assert.equal(p.bw.missionTrips, undefined);
@@ -105,7 +105,7 @@ test("Twitch gets the real host as parent, and no player below 400 pixels wide",
 
 test("the app keeps its own values, so it behaves as before", () => {
   const P = vm.runInNewContext(src("renderer/platform.js") + "\nPLATFORM");
-  assert.deepEqual([P.web, P.autoStart, P.ownLists, P.spotify, P.controls, P.fs, P.embedExtra, P.reloadStuck, P.twitchParent], [false, true, true, true, 0, 0, "", true, "localhost"]);
+  assert.deepEqual([P.web, P.autoStart, P.spotify, P.controls, P.fs, P.embedExtra, P.reloadStuck, P.twitchParent], [false, true, true, 0, 0, "", true, "localhost"]);
   assert.equal(P.twitchRoom(), true);
   const { page } = require("./page");
   const url = page().run('ytEmbed("abc")');

@@ -3,7 +3,6 @@
 const PLATFORM = {
   web: false,
   autoStart: true,       // the splash tunes in by itself
-  ownLists: true,        // lists and live status may be read by this PC when the shared feed has none
   spotify: true,         // the Spotify playlists page on LTN NEWS
   controls: 0, fs: 0,    // YouTube player parameters
   embedExtra: "",

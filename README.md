@@ -9,7 +9,7 @@ Love Thy Nerd, always on. A TV-style player for Windows that carries only the Lo
 | 3 LTN PLAYS GAMES | The Twitch stream when we are live; the LTN Plays Games YouTube channel on shuffle when we are not, with the next stream's time in the corner |
 | 4-15 | One channel per show: Love Thy Nerd, NCMU Podcast, Nerd History, RPG Rundown, The Pull List, Save & Continue, Christian Board Gamers, Faith & Fandom, Satellite Stories, Two Words, Church Nerds, Bible Thump |
 
-The show channels are always on and shuffled, and the same for everyone: what is playing, and how far in, depends only on the clock. They play full videos only (no Shorts) with captions off.
+The show channels are always on and shuffled, and the same for everyone: what is playing, and how far in, depends only on the clock. They play full videos only (no Shorts) with captions off. That is while the server's shared schedule can be reached (see below).
 
 ## Install
 
@@ -65,24 +65,19 @@ LTN TV checks GitHub for a newer release a few seconds after it starts and every
 
 **Limit:** the signature is only checked by the installed app's updater. Files downloaded by hand from the releases page, which is how the portable build updates and how anyone first installs, are **not** verified: they are only as trustworthy as the GitHub account that published them. Live streams that are vertical (phone-shaped) are never switched to; the channel keeps playing its programming.
 
-## Changing what a channel plays (the 2-hour rule)
+## The shared feed, and what happens without it
 
-When the server publishes a shared schedule (`/feed/v1/`, read by `src/renderer/feed.js`), a channel plays that timeline, and live status and news come from the same feed. Whenever the feed is missing, out of date or unreadable, the app works everything out itself as described here; it only changes from one to the other when a channel is tuned or a programme ends.
+The server publishes a shared schedule, live status, news and breaks (`/feed/v1/`, read by `src/renderer/feed.js`), and works out each channel's timeline, including extra playlists (the older Church Nerds episodes). LTN TV does not read YouTube's ordinary web pages, so without the feed (unreachable, out of date, not set up, or a channel it does not cover):
 
-Without the feed, a channel's programme is worked out from the clock and its video lists, so everyone sees the same thing. **A change to a channel's lineup must never alter what is on, or what is next, for the following 2 hours.** So a change to a show's extra playlists is given a time and the old lineup keeps running until then:
+- A show channel plays its YouTube uploads playlist (`UULF...`, no Shorts) in the embedded player. It is not the same for everyone, the guide shows one block with the channel's name, and there is no coming-up bar, break or extra playlist. LTN Plays Games does the same while Twitch is off.
+- No YouTube channel counts as live. A saved schedule that still covers the present is still used (saved copies are deleted after 30 days).
+- News videos come from YouTube's RSS feeds and posts from lovethynerd.com. Twitch live status is still checked.
 
-```js
-{ id: "UC…", name: "CHURCH NERDS", lists: ["PL_new"], listsPrev: ["PL_old"], listsFrom: "2026-11-20T18:00:00Z" }
-```
-
-- `listsFrom` = at least 2 hours after the release goes out, rounded up to a 2-hour UTC boundary (18:00Z, 20:00Z, …). Everyone, whatever version or install time, switches at that same moment (an old version without the change simply never switches).
-- `listsPrev` is what the channel had before (empty `[]` if it had none). Once `listsFrom` has passed it can be removed.
-- A show with none of these keys keeps its built-in lineup, so the admin backend can't undo a scheduled change by omission.
-- Not covered: a new YouTube upload shows up when the video list is next refreshed (every 6 hours), and a video that will not play is skipped on that PC.
+A player that cannot load is tried again every 20 seconds. When the feed returns, a channel on the plain playlist joins the schedule as the current video ends.
 
 ## Twitch on any channel
 
-A show channel can have up to 3 Twitch channels (in the admin: **Channels**, the "Twitch channels" box under the channel; or `twitch: ["login"]` on a show in `LTN.shows`). The app checks them with the other live checks (every 4 minutes, every 75 seconds for the channel being watched). While one is live, that channel shows the Twitch stream, the guide, banner and LTN News "live now" page say so, and when it ends the channel goes back to its videos. If the channel's own YouTube stream is live too, YouTube wins. A live stream works like a YouTube live stream does: it is not part of the 2-hour rule, since it only exists while the stream is on.
+A show channel can have up to 3 Twitch channels (in the admin: **Channels**, the "Twitch channels" box under the channel; or `twitch: ["login"]` on a show in `LTN.shows`). The app checks them with the other live checks (every 4 minutes, every 75 seconds for the channel being watched). While one is live, that channel shows the Twitch stream, the guide, banner and LTN News "live now" page say so, and when it ends the channel goes back to its videos. If the channel's own YouTube stream is live too, YouTube wins. A live stream is not part of the schedule, since it only exists while the stream is on.
 
 ## Signing in to Twitch and YouTube (and your privacy)
 

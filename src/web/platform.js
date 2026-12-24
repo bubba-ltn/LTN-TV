@@ -3,7 +3,6 @@
 const PLATFORM = {
   web: true,
   autoStart: false,      // sound needs a tap
-  ownLists: false,       // a browser cannot read YouTube's pages
   spotify: false,        // covers would need a request per playlist to Spotify
   controls: 1, fs: 1,    // the player's own controls: tap to play, volume, captions, skip ad, full screen
   embedExtra: "&origin=" + encodeURIComponent(location.origin),

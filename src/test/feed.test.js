@@ -7,22 +7,19 @@ const { createFeeds } = require("../feeds");
 
 const UC = "UC" + "a".repeat(22), OTHER = "UC" + "b".repeat(22);
 const NOW = 1_800_000_000; // the fake clock's start, in seconds
-const [F1, F2, F3, L1] = ["feedaaaaaaa", "feedbbbbbbb", "feedccccccc", "localaaaaaa"];
+const [F1, F2, F3] = ["feedaaaaaaa", "feedbbbbbbb", "feedccccccc"];
+const UPLOADS = new RegExp("videoseries\\?list=UULF" + UC.slice(2)); // the channel's plain uploads playlist
 const CH = `({ id: "c", kind: "yt", ytid: "${UC}", name: "SHOW", twitch: [], yt: { list: "UULF${UC.slice(2)}", sched: true, wall: true, extra: [] } })`;
 
 const schedule = (channels, videos = {}) => JSON.stringify({ v: 1, generated: NOW, until: NOW + 3600, channels, videos });
 const timeline = (slots, start = NOW - 100) => schedule({ [UC]: { start, slots } }, { [F1]: "One", [F2]: "Two", [F3]: "Three" });
 const PLAIN = [[F1, 600], [F2, 600], [F3, 600]];
 const live = (youtube = {}, twitch = {}, configVersion = 3) => JSON.stringify({ v: 1, generated: NOW, configVersion, youtube, twitch });
-const listPage = (id, len = "50:00") => "<script>var ytInitialData = " + JSON.stringify({ x: { lockupViewModel: { contentType: "LOCKUP_CONTENT_TYPE_VIDEO", contentId: id,
-  badge: { thumbnailBadgeViewModel: { text: len } }, metadata: { lockupMetadataViewModel: { title: { content: "Local" } } } } } }) + ";</script>";
-
 /** A page whose feed answers are set by the test: a string is a document, "gone" is 404/503, undefined cannot be reached. */
 function setup(answers = {}) {
   const feed = {};
   const p = page({
     shared: (name) => (feed[name] === undefined ? undefined : feed[name] === "gone" ? { gone: true } : { body: feed[name] }),
-    ytPlaylist: () => listPage(L1),
     ...answers,
   });
   const fetch = async (name, body) => { feed[name] = body; p.run("delete ltnGoneAt." + name); await p.run(`ltnFeedFetch('${name}')`); };
@@ -35,23 +32,29 @@ function setup(answers = {}) {
     p.run(`ytTick(${CH}, 1)`);
     await new Promise(setImmediate);
   };
-  return { p, fetch, tune, loads, tick, feed };
+  const onPlain = () => p.run("!!ytPlain && !ytSchedActive");
+  return { p, fetch, tune, loads, tick, feed, onPlain };
 }
 const playing = (id, currentTime, playerState = 1) => ({ playerState, currentTime, duration: 600, videoData: { video_id: id } });
 
-test("no keys, 404, 503, unreadable or an unknown version: exactly what the app does without a feed", async () => {
-  const bad = ["gone", "<html>", "{", "null", "[]", JSON.stringify({ v: 2, generated: NOW, channels: {} }), JSON.stringify({ configured: false })];
+test("no keys, 404, 503, unreadable or an unknown version: the uploads playlist, nothing live, no page read", async () => {
+  const bad = [undefined, "gone", "<html>", "{", "null", "[]", JSON.stringify({ v: 2, generated: NOW, channels: {} }), JSON.stringify({ configured: false })];
   for (const answer of bad) {
-    const { p, fetch, tune } = setup({ ytLive: () => ({ live: false }), twitch: () => "x is offline" });
+    const { p, fetch, tune, onPlain } = setup({ twitch: () => "x is offline" });
     for (const name of ["live", "schedule", "news"]) await fetch(name, answer);
     assert.equal(p.run(`ltnFeedSched('${UC}')`), null, answer);
     assert.equal(p.run("ltnFeedNews()"), null);
     assert.equal(p.run("ltnConfigDue()"), true);
-    await p.run(`ltnCheckYt('${UC}')`);
+    p.run(`ltnCheckYt('${UC}')`);
     await p.run("ltnCheckTwitch()");
-    assert.ok(p.asked.includes("ytLive " + UC) && p.asked.includes("twitch lovethynerd uptime"), answer);
+    assert.equal(p.run(`isLive(${CH})`), false);
     await tune();
-    assert.match(p.frame().src, new RegExp(L1), answer);
+    assert.match(p.frame().src, UPLOADS, String(answer));
+    assert.ok(onPlain());
+    assert.equal(p.run(`ltnNow(${CH}).n`), "Always on");
+    assert.equal(p.run(`JSON.stringify(ltnPrograms(${CH}, 0, 7200).map((x) => x.t))`), '["SHOW"]');
+    assert.equal(p.run("ltnComingUp()"), null);
+    assert.ok(p.asked.every((a) => /^(shared|twitch) /.test(a)), p.asked.join());
     assert.equal(p.stored.has("ltn-feed-schedule"), false);
   }
 });
@@ -96,7 +99,6 @@ test("feed unreachable: the saved schedule is used while it still covers now", a
   await fetch("schedule", undefined);
   await tune();
   assert.match(p.frame().src, new RegExp(F1 + "\\?start=100"));
-  assert.equal(p.asked.some((a) => a.startsWith("ytPlaylist")), false);
   assert.equal(p.run(`ltnNow(${CH}).t`), "One");
 });
 
@@ -110,60 +112,77 @@ test("a saved copy that is damaged or over 30 days old is deleted unused", () =>
   assert.equal(p.stored.has("ltn-feed-schedule") || p.stored.has("ltn-feed-news"), false);
 });
 
-test("schedule run out, or the channel not in it: this PC's own schedule for that channel", async () => {
+test("schedule run out, or the channel not in it: the uploads playlist", async () => {
   for (const doc of [timeline(PLAIN, NOW - 5000), timeline(PLAIN, NOW + 60), schedule({ [OTHER]: { start: NOW - 100, slots: PLAIN } })]) {
-    const { p, fetch, tune } = setup();
+    const { p, fetch, tune, onPlain } = setup();
     await fetch("schedule", doc);
     await tune();
-    assert.match(p.frame().src, new RegExp(L1));
+    assert.match(p.frame().src, UPLOADS);
+    assert.ok(onPlain());
   }
 });
 
-test("the feed running out ends at a programme boundary, then this PC's list takes over", async () => {
-  const { p, fetch, tune, loads, tick } = setup();
+test("the feed running out ends at a programme boundary, then the uploads playlist takes over", async () => {
+  const { p, fetch, tune, loads, tick, onPlain } = setup();
   await fetch("schedule", timeline([[F1, 200]]));
   await tune();
   await tick(50, playing(F1, 150));
   assert.equal(loads().length, 0);
-  await tick(60, playing(F1, 200, 0)); // past the end: the list is read
-  await tick(5, playing(F1, 200, 0));
-  assert.equal(loads().at(-1)[0], L1);
-  assert.equal(p.run("ytSched.feed"), undefined);
+  await tick(60, playing(F1, 200, 0)); // past the end: the feed is asked, has nothing newer
+  assert.match(p.frame().src, UPLOADS);
+  assert.ok(onPlain());
 });
 
-test("a feed that arrives, or is withdrawn, mid-programme changes nothing until the programme ends", async () => {
-  const { p, fetch, tune, loads, tick } = setup();
+test("a player that never reports (no connection) is loaded again until it does", async () => {
+  const { p, tune } = setup();
   await tune();
-  const length = 3000, offset = () => p.run("schedAt(ytSched, Date.now() / 1000).offset");
-  const left = length - offset();
-  await fetch("schedule", timeline([[F1, 40000]]));
-  await tick(10, playing(L1, offset() + 10));
-  assert.equal(loads().length, 0);
-  assert.equal(p.run(`ltnNow(${CH}).t`), "Local", "the guide agrees with the player");
-  assert.equal(p.run(`ltnNow(${CH}).n`), "Up next: Local");
-  await tick(left, playing(L1, length));
-  assert.equal(loads().at(-1)[0], F1);
-  assert.equal(p.run(`ltnNow(${CH}).t`), "One");
+  const first = p.frame();
+  p.clock.now += 19000;
+  p.tick();
+  assert.equal(p.frame(), first);
+  p.clock.now += 2000;
+  p.tick();
+  assert.notEqual(p.frame(), first);
+  assert.match(p.frame().src, UPLOADS);
+  p.say(p.frame().contentWindow, playing(F3, 5)); // back online
+  const second = p.frame();
+  p.clock.now += 60000;
+  p.tick();
+  assert.equal(p.frame(), second, "a player that reports is left alone");
+});
 
+test("a feed that arrives while the playlist plays changes nothing until the video ends, then its schedule is joined", async () => {
+  const { p, fetch, tune, onPlain } = setup();
+  p.run(`channels.push(${CH}); var retuned = 0; var tune = () => { retuned++; };`);
+  await p.run(`playYt(channels[0], 1)`);
+  await new Promise(setImmediate);
+  const here = "channels[0]";
+  const report = (t) => p.say(p.frame().contentWindow, { ...playing(F3, t), playlist: [F3, F2], playlistIndex: 0 });
+  report(100);
+  await fetch("schedule", timeline([[F1, 40000]]));
+  report(110);
+  assert.ok(onPlain());
+  assert.equal(p.run("retuned"), 0);
+  const [now, next] = p.run(`ltnPrograms(${here}, Date.now() / 1000, Date.now() / 1000 + 7200)`);
+  assert.equal(now.sched, undefined, "the guide shows the playlist until the video ends");
+  assert.equal(now.e - Math.floor(p.clock.now / 1000), 490);
+  assert.equal(next.t, "One");
+  assert.equal(next.s, now.e);
+  report(599);
+  assert.equal(p.run("retuned"), 1);
+});
+
+test("a feed withdrawn mid-programme changes nothing until the programme ends", async () => {
+  const { p, fetch, tune, loads, tick, onPlain } = setup();
+  await fetch("schedule", timeline([[F1, 600]]));
+  await tune();
   await fetch("schedule", "gone");
-  const before = loads().length;
-  await tick(10, playing(F1, 100));
+  await tick(10, playing(F1, 110));
   assert.equal(p.run(`ltnNow(${CH}).t`), "One");
-  assert.equal(loads().length, before);
-  p.clock.now = (NOW - 100 + 40000) * 1000;
-  await tick(5, playing(F1, 40000, 0));
-  await tick(5, playing(F1, 40000, 0));
-  assert.equal(loads().at(-1)[0], L1);
-});
-
-test("the guide shows the feed's programmes from the end of the one on now", async () => {
-  const { p, fetch, tune } = setup();
-  await tune();
-  await fetch("schedule", timeline([[F1, 40000]]));
-  const [first, second] = p.run(`ltnPrograms(${CH}, Date.now() / 1000, Date.now() / 1000 + 7200)`);
-  assert.equal(first.t, "Local");
-  assert.equal(second.t, "One");
-  assert.equal(second.s, first.e);
+  assert.equal(loads().length, 0);
+  assert.equal(onPlain(), false);
+  await tick(500, playing(F1, 600, 0));
+  assert.match(p.frame().src, UPLOADS);
 });
 
 test("a video repeated in further slots starts over, and is reloaded only once the player has finished it", async () => {
@@ -189,41 +208,55 @@ test("a feed video that will not play: the next slot's video fills the slot and 
   assert.deepEqual(loads().at(-1), [F2, 5]);
 });
 
-test("a live answer from the feed is used instead of this PC's check, until it is too old", async () => {
-  const { p, fetch } = setup({ ytLive: () => ({ live: false }), twitch: () => "x is offline" });
+test("live or not comes only from a current feed answer", async () => {
+  const { p, fetch } = setup({ twitch: () => "x is offline" });
   const stamp = (ago) => ({ live: true, video: F1, title: "Stream", game: "Game", startedAt: NOW - 3720, checked: NOW - ago });
   await fetch("live", live({ [UC]: stamp(24 * 60) }, { lovethynerd: stamp(9 * 60) }));
-  await p.run(`ltnCheckYt('${UC}')`);
+  p.run(`ltnCheckYt('${UC}')`);
   await p.run("ltnCheckTwitch()");
   assert.equal(p.run(`ltnLiveMap['${UC}'].vid`), F1);
   assert.equal(p.run("ltnTw.uptime"), "1 hour, 2 minutes");
-  assert.equal(p.asked.some((a) => a.startsWith("ytLive") || a.startsWith("twitch")), false);
+  assert.equal(p.asked.some((a) => a.startsWith("twitch")), false);
   p.clock.now += 2 * 60000; // now 26 and 11 minutes old
-  await p.run(`ltnCheckYt('${UC}')`);
+  p.run(`ltnCheckYt('${UC}')`);
   await p.run("ltnCheckTwitch()");
-  assert.ok(p.asked.includes("ytLive " + UC) && p.asked.includes("twitch lovethynerd uptime"));
-  await p.run(`ltnCheckYt('${OTHER}')`);
-  assert.ok(p.asked.includes("ytLive " + OTHER), "a channel the feed does not have is checked here");
+  assert.equal(p.run(`ltnLiveMap['${UC}']`), undefined, "a stale answer is not live");
+  assert.ok(p.asked.includes("twitch lovethynerd uptime"), "Twitch is still asked about");
+  p.run(`ltnCheckYt('${OTHER}')`);
+  assert.equal(p.run(`ltnLiveMap['${OTHER}']`), undefined);
 });
 
-test("one 'not live' from the feed does not end a Twitch stream or one this PC found", async () => {
-  const { p, fetch } = setup({ ytLive: () => ({ live: true, vid: F1 }) });
+test("the feed's 'not live' ends a YouTube stream at once, but a Twitch stream only on a second one", async () => {
+  const { p, fetch } = setup();
   p.run(`LTN.shows = [{ id: '${UC}', name: 'SHOW' }]`);
-  const at = async (ago, on) => {
-    const e = { live: on, video: F1, checked: p.clock.now / 1000 - ago };
+  const at = async (on) => {
+    const e = { live: on, video: F1, checked: p.clock.now / 1000 };
     await fetch("live", live({ [UC]: e }, { lovethynerd: e }));
     await p.run("ltnFeedLivePoll()");
     return [p.run(`!!(ltnLiveMap['${UC}'] && ltnLiveMap['${UC}'].live)`), p.run("!!(ltnTw && ltnTw.live)")];
   };
-  await p.run(`ltnCheckYt('${UC}')`); // found by this PC
-  p.run("ltnTw = { live: true }");
-  assert.deepEqual(await at(5, false), [true, true]);
+  assert.deepEqual(await at(true), [true, true]);
   p.clock.now += 2 * 60000;
-  assert.deepEqual(await at(0, false), [false, false]);
-  p.clock.now += 2 * 60000;
-  assert.deepEqual(await at(0, true), [true, true]);
-  p.clock.now += 2 * 60000;
-  assert.deepEqual(await at(0, false), [false, true], "the server has already confirmed its own YouTube answer");
+  assert.deepEqual(await at(false), [false, true]);
+});
+
+test("with no current timeline the lists are asked for again with the live status, not half an hour later", async () => {
+  const { p, fetch } = setup();
+  await p.run("ltnFeedLivePoll()");
+  assert.ok(p.asked.includes("shared schedule"));
+  await new Promise(setImmediate);
+  await fetch("schedule", timeline(PLAIN));
+  p.asked.length = 0;
+  await p.run("ltnFeedLivePoll()");
+  assert.deepEqual(p.asked, ["shared live"]);
+});
+
+test("first run with nothing reachable: LTN News says so instead of loading for ever", async () => {
+  const { p } = setup();
+  assert.match(p.run("ltnPages()[0]()[1]"), /Getting the latest/);
+  await p.run("ltnLoad(true)");
+  p.run("ltnData.spotify = []");
+  assert.match(p.run("ltnPages()[0]()[1]"), /No news to show just now/);
 });
 
 test("the config is read again only when the published version changes, or the live status goes quiet", async () => {
@@ -238,7 +271,7 @@ test("the config is read again only when the published version changes, or the l
   assert.equal(p.run("ltnConfigDue()"), true);
 });
 
-test("news comes from the feed; a show or the posts it lacks are read as before", async () => {
+test("news comes from the feed; a show or the posts it lacks come from the RSS feeds", async () => {
   const { p, fetch } = setup({ ytFeed: () => undefined, siteFeed: () => undefined });
   p.run(`LTN.shows = [{ id: '${UC}', name: 'SHOW' }]`);
   const doc = JSON.stringify({ v: 1, generated: NOW, videos: [{ id: F1, title: "One", at: NOW - 60, show: "Show", channel: UC }], posts: [{ title: "Post", at: NOW, image: "javascript:alert(1)" }] });

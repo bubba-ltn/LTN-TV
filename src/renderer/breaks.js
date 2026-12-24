@@ -7,7 +7,7 @@ const BRK_PLAIN = { title: "Back soon", text: "", link: "", sponsor: "", image: 
 
 /** The break on this channel at this moment, or null. */
 function ltnBreakAt(sched, cid, now) {
-  if (!sched || !sched.feed || now >= sched.end) return null;
+  if (!sched || now >= sched.end) return null;
   const a = schedAt(sched, now);
   if (!a.it.brk) return null;
   const doc = ltnFeedBreaks(), at = a.it.start;
