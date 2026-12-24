@@ -1,0 +1,781 @@
+// The core of the player: state, tuning, on-screen messages, player controls, guide, settings, dialogs and input.
+// A classic script sharing one scope with feed.js, ltn.js and breaks.js (loaded before) and upnext.js, stage.js or web.js (loaded after).
+
+const $ = (selector) => document.querySelector(selector);
+const bridge = window.bw || {}; // the browser version has only feed and fullscreen: everything else is checked before use
+
+/* ---------- state ---------- */
+const channels = []; // filled and re-ordered in place by ltn.js
+let tuned = 0, mode = "tv", tuneGen = 0, started = false, gCh = 0, settingsOpen = false;
+const DEFAULTS = {
+  volume: 0.8, muteWindow: false, startFullscreen: true, minimizeToTray: false, closeToTray: false, launchAtLogin: false,
+  startChannel: 1, favorites: [], favOnly: false, comingUp: true, spotifyLinks: "", signOutOnExit: false,
+  wxMode: "auto", wxZip: "", twitchTrailer: "", // unused; kept so stored files stay compatible
+  captions: false,
+};
+let S = { ...DEFAULTS };
+
+/* ---------- settings store ---------- */
+/** Take only known keys of the right type: browser storage can be edited by anyone. */
+function adoptSettings(from) {
+  for (const [key, value] of Object.entries(from || {})) {
+    if (!Object.hasOwn(DEFAULTS, key)) continue;
+    const list = Array.isArray(DEFAULTS[key]);
+    if (list ? Array.isArray(value) && value.every((x) => typeof x === "string") : typeof value === typeof DEFAULTS[key]) S[key] = value;
+  }
+}
+async function loadSettings() {
+  if (bridge.getSettings) return adoptSettings(await bridge.getSettings());
+  try { adoptSettings(JSON.parse(localStorage.getItem("bw-settings") || "{}")); } catch { /* none yet, or storage blocked */ }
+}
+function setS(patch) {
+  Object.assign(S, patch);
+  if (bridge.setSettings) bridge.setSettings(patch);
+  else try { localStorage.setItem("bw-settings", JSON.stringify(S)); } catch { /* storage blocked */ }
+  applySettings();
+}
+function applySettings() {
+  ytAudio();
+  renderSettings();
+  renderGuide();
+}
+
+/* ---------- messages and banner ---------- */
+let msgTimer = null, bannerTimer = null;
+function showMsg(text) {
+  clearTimeout(msgTimer);
+  const box = $("#msg");
+  box.textContent = text;
+  box.style.display = text ? "flex" : "none";
+}
+function flash(text) {
+  showMsg(text);
+  msgTimer = setTimeout(() => showMsg(""), 1400);
+}
+function loadingOn(on) { $("#bars").style.display = on ? "flex" : "none"; }
+function clock(ms) {
+  const d = new Date(ms), h = d.getHours();
+  return (h % 12 || 12) + ":" + String(d.getMinutes()).padStart(2, "0") + (h < 12 ? "A" : "P");
+}
+function nowLine(channel) { return ltnIsOwn(channel) ? ltnNow(channel) : { t: channel.name, n: "" }; }
+function hideBanner() {
+  clearTimeout(bannerTimer);
+  $("#banner").classList.remove("on");
+}
+function banner() {
+  const channel = channels[tuned];
+  if (!channel || inPlayerControls()) return;
+  const line = nowLine(channel);
+  $("#bnum").textContent = channel.num;
+  $("#bname").textContent = channel.name;
+  $("#btitle").textContent = line.t || "";
+  $("#bnext").textContent = line.n ? "NEXT: " + line.n : "";
+  $("#bclock").textContent = clock(Date.now());
+  $("#upnext").classList.remove("on");
+  $("#banner").classList.add("on");
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(hideBanner, 8000);
+}
+
+/* ---------- favorites, volume ---------- */
+function isFav(id) { return S.favorites.includes(id); }
+function toggleFav(id) {
+  if (!id) return;
+  const had = isFav(id);
+  setS({ favorites: had ? S.favorites.filter((x) => x !== id) : [...S.favorites, id] });
+  flash(had ? "REMOVED FROM FAVORITES" : "★ ADDED TO FAVORITES");
+}
+const hasFavorite = () => channels.some((c) => isFav(c.id));
+function chList() {
+  const all = channels.map((c, i) => i);
+  return S.favOnly && hasFavorite() ? all.filter((i) => isFav(channels[i].id)) : all;
+}
+function toggleFavOnly() {
+  setS({ favOnly: !S.favOnly });
+  announce(!S.favOnly ? "ALL CHANNELS" : hasFavorite() ? "FAVORITES ONLY" : "NO FAVORITES YET: ALL CHANNELS");
+}
+const volumeText = () => "VOLUME " + Math.round(S.volume * 100);
+/** The settings menu shows the value itself, so changes made there are not announced. */
+const announce = (text) => { if (!settingsOpen) flash(text); };
+function nudgeVolume(delta) {
+  setS({ volume: Math.round(Math.min(1, Math.max(0, S.volume + delta)) * 100) / 100 });
+  announce(volumeText());
+}
+function toggleMute() {
+  setS({ muteWindow: !S.muteWindow });
+  flash(S.muteWindow ? "MUTE" : volumeText());
+}
+function fullscreen() {
+  if (bridge.fullscreen) return bridge.fullscreen();
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen?.();
+}
+/** Run something that needs the app; the browser version says so instead. */
+function appOnly(name, run) {
+  if (bridge[name]) return run();
+  flash("NOT AVAILABLE");
+}
+
+/* ---------- tuning ---------- */
+/** The next index in `list` from `from` in direction `dir`, wrapping; `from` need not be listed. */
+function neighbour(list, from, dir) {
+  const at = list.indexOf(from);
+  if (at >= 0) return list[(at + dir + list.length) % list.length];
+  if (dir > 0) return list.find((i) => i > from) ?? list[0];
+  return list.findLast((i) => i < from) ?? list[list.length - 1];
+}
+function tune(index, showBanner = true) {
+  const count = channels.length;
+  if (!count) return;
+  tuned = ((index % count) + count) % count;
+  const gen = ++tuneGen, channel = channels[tuned];
+  try { localStorage.setItem("bw-last", channel.id); } catch { /* storage blocked */ }
+  setPlayerControls(false, false);
+  clearPreview();
+  $("#upnext").classList.remove("on");
+  ltnStop();
+  showMsg("");
+  const play = { ltn: playLtn, yt: playYt, twitch: playTwitch }[channel.kind];
+  if (play) play(channel, gen);
+  if (showBanner) banner();
+  renderGuide();
+  requestPreview();
+}
+function surf(dir) {
+  if (channels.length) tune(neighbour(chList(), tuned, dir));
+}
+
+/* ---------- number entry ---------- */
+let typed = "", typedTimer = null;
+function typeDigit(digit) {
+  typed = typed.length >= 3 ? digit : typed + digit;
+  const box = $("#digits");
+  box.textContent = typed;
+  box.style.display = "block";
+  const longer = channels.some((c) => String(c.num).length > typed.length && String(c.num).startsWith(typed));
+  clearTimeout(typedTimer);
+  typedTimer = setTimeout(() => {
+    const found = channels.findIndex((c) => c.num === Number(typed));
+    typed = "";
+    box.style.display = "none";
+    if (found < 0) return;
+    closeGuide();
+    tune(found);
+  }, !longer ? 300 : typed.length === 1 ? 1800 : 700);
+}
+
+/* ---------- player controls: the only way the video itself can be touched ---------- */
+function inPlayerControls() { return document.body.classList.contains("pc"); }
+/** Is there a player on screen? The browser version may show a notice where Twitch's frame would be. */
+function playerUp() {
+  if ($("#yt").classList.contains("on") && $("#ytf")) return true;
+  return $("#tw").classList.contains("on") && (!PLATFORM.web || !!$("#twp iframe"));
+}
+function setPlayerControls(on, resume = true) {
+  if (on === inPlayerControls()) return;
+  if (on) {
+    if (!playerUp()) return flash("NO VIDEO ON THIS CHANNEL");
+    closeGuide();
+    hideBanner();
+    $("#upnext").classList.remove("on");
+  }
+  document.body.classList.toggle("pc", on);
+  $("#pchint").classList.toggle("on", on);
+  if (!on) {
+    const focused = document.activeElement;
+    if (focused && focused.tagName === "IFRAME") { focused.blur(); window.focus(); }
+    if (resume) {
+      ytCmd("playVideo");
+      try { twPlayer?.play(); } catch { /* not ready */ }
+    }
+  }
+  document.dispatchEvent(new Event("playercontrols"));
+}
+function togglePlayerControls() { setPlayerControls(!inPlayerControls()); }
+
+/* ---------- guide ---------- */
+const SPAN = 7200, HALF_HOUR = 1800;
+let gTime = 0, gEdge = 0, gTop = 0; // selected moment, left edge of the grid (both in seconds), first row drawn
+const nowSeconds = () => Date.now() / 1000;
+function halfHourBefore(seconds) {
+  const d = new Date(seconds * 1000);
+  d.setMinutes(d.getMinutes() < 30 ? 0 : 30, 0, 0);
+  return d.getTime() / 1000;
+}
+function timeLabel(seconds) { // always 12-hour, whatever the system's locale says
+  const d = new Date(seconds * 1000), h = d.getHours();
+  return (h % 12 || 12) + ":" + String(d.getMinutes()).padStart(2, "0") + (h < 12 ? " AM" : " PM");
+}
+function lengthText(seconds) {
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  if (minutes < 60) return minutes + " min";
+  return Math.floor(minutes / 60) + " hr" + (minutes % 60 ? " " + (minutes % 60) + " min" : "");
+}
+function make(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function programmeAt(channel, moment) {
+  const from = moment >= gEdge && moment < gEdge + SPAN ? gEdge : halfHourBefore(moment);
+  const list = ltnPrograms(channel, from, from + SPAN);
+  return list.find((p) => p.s <= moment && moment < p.e) || list[0];
+}
+
+function openGuide() {
+  if (!channels.length) return;
+  setPlayerControls(false);
+  hideBanner();
+  mode = "guide";
+  gCh = tuned;
+  gTime = nowSeconds();
+  gEdge = halfHourBefore(gTime);
+  gTop = 0;
+  document.body.classList.add("gmode");
+  $("#guide").classList.add("on");
+  window.stageLayout?.(); // the player docks before the rows are measured
+  clearPreview();
+  renderGuide();
+  requestPreview();
+}
+function closeGuide() {
+  if (mode !== "guide") return;
+  mode = "tv";
+  document.body.classList.remove("gmode");
+  $("#guide").classList.remove("on");
+  clearPreview();
+}
+function watch(index) {
+  closeGuide();
+  tune(index);
+}
+
+function guideRow(index, now) {
+  const channel = channels[index], end = gEdge + SPAN;
+  const row = make("div", index === tuned ? "grow cur" : "grow");
+  const box = make("button", "gch");
+  box.type = "button";
+  box.tabIndex = -1; // the arrow keys move in the guide
+  box.classList.toggle("fav", isFav(channel.id));
+  box.classList.toggle("onair", isLive(channel));
+  box.append(make("b", "", channel.num), make("span", "", channel.name));
+  box.onclick = () => watch(index);
+  const track = make("div", "gtrack");
+  for (const p of ltnPrograms(channel, gEdge, end)) {
+    const left = Math.max(p.s, gEdge), width = Math.min(p.e, end) - left;
+    if (width <= 0) continue;
+    const selected = index === gCh && p.s <= gTime && gTime < p.e, before = p.s < gEdge;
+    const block = make("button", "blk");
+    block.type = "button";
+    block.tabIndex = -1;
+    block.classList.toggle("sel", selected);
+    block.classList.toggle("live", p.s <= now && now < p.e);
+    block.classList.toggle("cont", before);
+    block.classList.toggle("onair", !!p.live);
+    block.style.left = ((left - gEdge) / SPAN) * 100 + "%";
+    block.style.width = "calc(" + (width / SPAN) * 100 + "% - .5vw)";
+    block.append(make("span", "bt", (before ? "◂ " : "") + p.t));
+    if (p.sub) block.append(make("span", "bs", p.sub));
+    block.onclick = () => {
+      if (selected) return watch(index);
+      gCh = index;
+      gTime = Math.max(p.s, nowSeconds());
+      renderGuide();
+      requestPreview();
+    };
+    track.append(block);
+  }
+  row.append(box, track);
+  return row;
+}
+
+function guideInfo(now) {
+  const channel = channels[gCh], p = programmeAt(channel, gTime);
+  if (!p) return;
+  const name = channel.num + "  " + channel.name, airing = p.s <= now && now < p.e;
+  let beside, meta, description;
+  if (p.sched) {
+    beside = airing ? lengthText(p.e - now) + " left" : "Starts in " + lengthText(p.s - now);
+    meta = [name, timeLabel(p.s) + " - " + timeLabel(p.e), lengthText(p.e - p.s)];
+    description = p.next ? "UP NEXT: " + p.next.t + "  •  " + timeLabel(p.next.s) + " - " + timeLabel(p.next.e) : p.filler ? "" : channel.blurb;
+  } else {
+    beside = p.live ? "● LIVE NOW" : "ALWAYS ON";
+    meta = [name, p.sub];
+    description = channel.blurb;
+  }
+  $("#gtitle").textContent = p.t;
+  $("#gbar").hidden = !(p.sched && airing);
+  $("#gbar i").style.width = airing ? ((now - p.s) / (p.e - p.s)) * 100 + "%" : "0";
+  $("#gleft").textContent = beside;
+  $("#gmeta").textContent = meta.filter(Boolean).join("  •  ");
+  $("#gdesc").textContent = description || "";
+  $("#gtags").textContent = [isFav(channel.id) ? "★ FAVORITE" : "", channel.cat].filter(Boolean).join("  •  ");
+}
+
+function renderGuide() {
+  if (mode !== "guide" || !channels.length) return;
+  const now = nowSeconds();
+  gTime = Math.max(gTime, now);
+  gEdge = Math.max(gEdge, halfHourBefore(now));
+  const list = chList();
+  if (!list.includes(gCh)) gCh = list.find((i) => i > gCh) ?? list[0];
+
+  $("#gclock").textContent = new Date(now * 1000).toLocaleDateString([], { weekday: "short", month: "numeric", day: "numeric" }).toUpperCase();
+  $("#gticks").replaceChildren(...[0, 1, 2, 3].map((n) => {
+    const tick = make("span", "", timeLabel(gEdge + n * HALF_HOUR));
+    tick.style.left = n * 25 + "%";
+    return tick;
+  }));
+
+  const rows = $("#grows"), gap = innerHeight * 0.01;
+  const fit = Math.max(3, Math.floor((rows.clientHeight + gap) / (innerHeight * 0.084 + gap)));
+  const highlight = list.indexOf(gCh), group = list.findIndex((i) => channels[i].grp === "NCMC");
+  const firstRow = (count) => Math.max(0, Math.min(Math.max(Math.min(gTop, highlight), highlight - count + 1), list.length - count));
+  let count = fit;
+  gTop = firstRow(count);
+  if (group >= gTop && group < gTop + count) { // the group heading takes a row's room
+    count = fit - 1;
+    gTop = firstRow(count);
+  }
+  const drawn = [];
+  for (let at = gTop; at < Math.min(gTop + count, list.length); at++) {
+    if (at === group) drawn.push(make("div", "ghead", "NERD CULTURE MINISTRY COLLECTIVE"));
+    drawn.push(guideRow(list[at], now));
+  }
+  rows.replaceChildren(...drawn);
+  guideInfo(now);
+  $("#gprev").hidden = gCh === tuned && playerUp(); // the real player is docked there instead
+}
+
+/* moving the highlight */
+function guideRows(by, wrap) {
+  const list = chList(), at = Math.max(0, list.indexOf(gCh));
+  const to = wrap ? (at + by + list.length) % list.length : Math.min(list.length - 1, Math.max(0, at + by));
+  gCh = list[to];
+  renderGuide();
+  requestPreview();
+}
+function showMoment() {
+  const half = halfHourBefore(gTime);
+  if (gTime < gEdge) gEdge = half;
+  else if (gTime >= gEdge + SPAN) gEdge = half - 3 * HALF_HOUR;
+  renderGuide();
+  requestPreview();
+}
+function guideTime(dir) {
+  const now = nowSeconds(), channel = channels[gCh], current = programmeAt(channel, gTime);
+  if (!current) return;
+  if (dir > 0) {
+    if (current.e - now >= 86400) return;
+    gTime = current.e;
+  } else {
+    if (current.s <= now) return;
+    gTime = Math.max(programmeAt(channel, current.s - 1).s, now);
+  }
+  showMoment();
+}
+function guideNow() {
+  gTime = nowSeconds();
+  gEdge = halfHourBefore(gTime);
+  showMoment();
+}
+
+/* preview box */
+let previewFor = null, previewTimer = null;
+function clearPreview() {
+  clearTimeout(previewTimer);
+  previewFor = null;
+  ltnPreviewClear();
+  $("#gprevmsg").textContent = "";
+}
+function requestPreview() {
+  if (mode !== "guide" || $("#gprev").hidden) return;
+  const channel = channels[gCh];
+  if (previewFor === channel.id) return;
+  clearPreview();
+  previewFor = channel.id;
+  const note = $("#gprevmsg");
+  note.textContent = "TUNING...";
+  note.style.alignItems = "center";
+  previewTimer = setTimeout(() => ltnPreview(channel), 450);
+}
+
+/* ---------- settings menu ---------- */
+let sSel = 0, sTop = 0, sEdit = null; // highlighted row, first row drawn, and the text being edited
+const onOff = (value) => (value ? "ON" : "OFF");
+const toggleRow = (label, key) => ({ l: label, v: onOff(S[key]), tog: () => setS({ [key]: !S[key] }) });
+
+function accountRow(label, service) {
+  const name = service.toUpperCase();
+  const tog = () => appOnly("accountSignIn", async () => {
+    if (!acct[service]) return bridge.accountSignIn(service);
+    await bridge.accountSignOut(service);
+    flash(name + " SIGNED OUT");
+  });
+  return { l: label, v: acct[service] ? "SIGNED IN" : "SIGNED OUT", account: true, tog };
+}
+function startChannelRow() {
+  const chosen = channels.find((c) => c.num === S.startChannel);
+  return {
+    l: "START CHANNEL",
+    v: chosen ? chosen.num + " " + chosen.name : "LAST WATCHED",
+    step: (dir) => {
+      const choices = [0, ...channels.map((c) => c.num)];
+      setS({ startChannel: choices[(Math.max(0, choices.indexOf(S.startChannel)) + dir + choices.length) % choices.length] });
+    },
+    edit: {
+      text: S.startChannel ? String(S.startChannel) : "", max: 3, digits: true,
+      save: (text) => {
+        const num = Number(text);
+        if (num && !channels.some((c) => c.num === num)) return flash("NO SUCH CHANNEL");
+        setS({ startChannel: num });
+      },
+    },
+  };
+}
+function spotifyRow() {
+  const n = ltnSpotifyIds().length;
+  return {
+    l: "SPOTIFY LINKS (NEWS)",
+    v: n + (n === 1 ? " PLAYLIST" : " PLAYLISTS") + (S.spotifyLinks.trim() ? " (YOURS)" : ""),
+    edit: {
+      text: S.spotifyLinks, max: 4000,
+      save: (text) => {
+        setS({ spotifyLinks: text.trim() });
+        ltnLoad(true).then(() => { if (channels[tuned]?.kind === "ltn") ltnDraw(); }).catch(() => {});
+      },
+    },
+  };
+}
+function settingRows() {
+  const channel = channels[tuned], saved = channels.filter((c) => isFav(c.id)).length;
+  return [
+    { l: "VOLUME", v: Math.round(S.volume * 100) + "%", step: (dir) => nudgeVolume(dir * 0.05) },
+    toggleRow("MUTE WINDOW", "muteWindow"),
+    { l: "PLAYER CONTROLS (P)", v: "SKIP AD, LINKS", tog: () => { closeSettings(); setPlayerControls(true); } },
+    toggleRow("COMING UP BAR", "comingUp"),
+    toggleRow("FULLSCREEN AT START", "startFullscreen"),
+    toggleRow("MINIMIZE TO TRAY", "minimizeToTray"),
+    toggleRow("CLOSE GOES TO TRAY", "closeToTray"),
+    toggleRow("LAUNCH WITH WINDOWS", "launchAtLogin"),
+    accountRow("TWITCH ACCOUNT", "twitch"),
+    accountRow("YOUTUBE ACCOUNT", "youtube"),
+    { ...toggleRow("SIGN OUT ON CLOSE", "signOutOnExit"), account: true },
+    startChannelRow(),
+    { l: "FAVORITES ONLY", v: onOff(S.favOnly) + "  " + (saved ? "(" + saved + " SAVED)" : "(NONE SAVED: ALL SHOWN)"), tog: () => toggleFavOnly() },
+    { l: "FAVORITE THIS CHANNEL", v: channel && isFav(channel.id) ? "★ YES" : "NO", tog: () => toggleFav(channel?.id) },
+    spotifyRow(),
+    { l: "ADVERTISE WITH US", v: "OPENS BROWSER", link: true, tog: () => appOnly("openPage", () => bridge.openPage("advertise")) },
+    { l: "JOIN LTN TV", v: "OPENS BROWSER", link: true, tog: () => appOnly("openPage", () => bridge.openPage("join")) },
+    { l: "PRIVACY NOTICE", v: "OPENS BROWSER", link: true, tog: () => appOnly("openPrivacy", () => bridge.openPrivacy()) },
+    { l: "YOUTUBE TERMS OF SERVICE", v: "OPENS BROWSER", link: true, tog: () => appOnly("openLegal", () => bridge.openLegal("youtube")) },
+    { l: "TOGGLE FULLSCREEN NOW", v: "ENTER", tog: () => fullscreen() },
+    { l: "CLOSE SETTINGS", v: "", tog: () => closeSettings() },
+  ];
+}
+
+/** dir 0 is Enter or a click; -1 and 1 are Left and Right, which never open the browser. */
+function settingAct(dir) {
+  const row = settingRows()[sSel];
+  if (!row) return;
+  if (dir === 0) {
+    if (row.edit) sEdit = { ...row.edit, box: null };
+    else if (row.tog) row.tog();
+  } else if (row.step) row.step(dir);
+  else if (row.tog && !row.link) row.tog();
+  renderSettings();
+}
+
+function editBox() {
+  if (!sEdit.box) {
+    const box = make("input");
+    Object.assign(box, { type: "text", spellcheck: false, maxLength: sEdit.max, value: sEdit.text });
+    box.setAttribute("aria-label", settingRows()[sSel].l);
+    if (sEdit.digits) {
+      box.inputMode = "numeric";
+      box.oninput = () => { box.value = box.value.replace(/\D/g, ""); };
+    }
+    box.onclick = (e) => e.stopPropagation();
+    sEdit.box = box;
+    queueMicrotask(() => { box.focus(); box.select(); });
+  }
+  return sEdit.box;
+}
+function endEdit(save) {
+  const edit = sEdit;
+  sEdit = null;
+  if (save && edit.box) edit.save(edit.box.value);
+  renderSettings();
+}
+const HELP = {
+  keys: "UP/DOWN SELECT   LEFT/RIGHT CHANGE   ENTER TOGGLE OR EDIT   S/ESC CLOSE",
+  editing: "TYPE THEN ENTER TO SAVE   ESC CANCEL",
+  account: "YOU SIGN IN ON TWITCH'S OR GOOGLE'S OWN PAGE. LTN TV NEVER SEES OR KEEPS YOUR PASSWORD, AND SENDS NOTHING ANYWHERE. SIGNING OUT DELETES THE LOGIN FROM THIS PC.",
+};
+function renderSettings() {
+  if (!settingsOpen) return;
+  const rows = settingRows(), list = $("#srows");
+  const fit = Math.max(5, Math.floor(list.clientHeight / (innerHeight * 0.066)));
+  sTop = Math.max(0, Math.min(Math.max(Math.min(sTop, sSel), sSel - fit + 1), rows.length - fit));
+  const typing = sEdit?.box === document.activeElement;
+  list.replaceChildren(...rows.slice(sTop, sTop + fit).map((row, offset) => {
+    const index = sTop + offset, editing = sEdit && index === sSel;
+    const line = make(editing ? "div" : "button", index === sSel ? "srow sel" : "srow");
+    if (!editing) line.type = "button";
+    const value = make("span", "sv", editing ? undefined : row.v);
+    if (editing) value.append(editBox());
+    line.append(make("span", "sl", row.l), value);
+    line.onclick = () => {
+      sSel = index;
+      sEdit = null;
+      settingAct(0);
+    };
+    return line;
+  }));
+  // written after the rows are measured, so a first opening (help still empty) gets the whole height
+  $("#shelp").textContent = sEdit ? HELP.editing : rows[sSel].account ? HELP.account : HELP.keys;
+  if (typing) sEdit.box.focus(); // moving the box to its new row drops focus
+}
+function moveSetting(by, wrap) {
+  const count = settingRows().length;
+  sSel = wrap ? (sSel + by + count) % count : Math.min(count - 1, Math.max(0, sSel + by));
+  renderSettings();
+}
+function openSettings() {
+  setPlayerControls(false);
+  hideBanner();
+  settingsOpen = true;
+  sEdit = null;
+  $("#sver").textContent = bridge.version ? "v" + bridge.version : "";
+  $("#settings").classList.add("on");
+  window.stageLayout?.();
+  renderSettings();
+}
+function closeSettings() {
+  settingsOpen = false;
+  sEdit = null;
+  $("#settings").classList.remove("on");
+}
+
+/* ---------- close question ---------- */
+let quitAsked = false;
+function askQuit() {
+  setPlayerControls(false);
+  hideBanner();
+  quitAsked = true;
+  $("#quit").classList.add("on");
+  bridge.quitPromptShown?.(); // otherwise Windows asks by itself
+}
+function dismissQuit() {
+  quitAsked = false;
+  $("#quit").classList.remove("on");
+}
+function quitNow() {
+  if (bridge.quit) bridge.quit();
+  else window.close();
+}
+
+/* ---------- update dialog ---------- */
+let update = null; // {accept: function or null, locked: boolean} while the dialog is up
+function showUpdate({ title, body, yes = "", no = "", help = "", accept = null, locked = false, bar = false }) {
+  setPlayerControls(false);
+  update = { accept, locked };
+  $("#utitle").textContent = title;
+  $("#usub").textContent = body;
+  for (const [selector, label] of [["#uyes", yes], ["#uno", no]]) {
+    $(selector).textContent = label;
+    $(selector).hidden = !label;
+  }
+  $("#uhelp").textContent = help;
+  $("#ubar").hidden = !bar;
+  $("#upd").classList.add("on");
+}
+function closeUpdate() {
+  update = null;
+  $("#upd").classList.remove("on");
+}
+function downloadUpdate() {
+  $("#ubar i").style.width = "0";
+  showUpdate({ title: "DOWNLOADING UPDATE", body: "LTN TV restarts by itself once the new version is installed.", locked: true, bar: true });
+  bridge.updateGo();
+}
+function offerUpdate({ version, notes, portable }) {
+  if (update?.locked) return;
+  const lines = String(notes || "").split("\n").slice(0, 6).join("\n");
+  showUpdate({
+    title: "UPDATE AVAILABLE",
+    body: "LTN TV " + version + " is ready (you have " + bridge.version + ").\n\n" + lines,
+    yes: portable ? "OPEN DOWNLOAD PAGE" : "DOWNLOAD & UPDATE",
+    no: "LATER",
+    help: "ENTER / Y = UPDATE   ESC / N = LATER",
+    accept: portable ? () => { bridge.updateGo(); closeUpdate(); } : downloadUpdate,
+  });
+}
+const notice = (title, body) => showUpdate({ title, body, no: "OK" });
+const updateFailed = (message) => notice("UPDATE FAILED", String(message || "") + "\nTry again later, or download it from the releases page.");
+const updateNone = (message) => (message ? notice("COULD NOT CHECK", String(message)) : notice("YOU'RE UP TO DATE", "Version " + bridge.version + " is the newest there is."));
+
+/* ---------- keyboard ---------- */
+function updateKey(key) {
+  if (update.locked) return;
+  if (update.accept && (key === "Enter" || key === "y")) update.accept();
+  else if (key === "Escape" || key === "n" || key === "Backspace" || (!update.accept && key === "Enter")) closeUpdate();
+}
+function quitKey(key) {
+  if (key === "Enter" || key === "y") quitNow();
+  else if (key === "Escape" || key === "n" || key === "Backspace") dismissQuit();
+}
+/** @returns {boolean} whether the browser's own action should be suppressed */
+function settingsKey(key) {
+  if (key === "Tab") return true; // the arrows move here: Tab must not leave focus on a row other than the highlighted one
+  if (sEdit) {
+    if (key !== "Enter" && key !== "Escape") return false;
+    endEdit(key === "Enter");
+  } else if (key === "ArrowUp" || key === "ArrowDown") moveSetting(key === "ArrowUp" ? -1 : 1, true);
+  else if (key === "ArrowLeft" || key === "ArrowRight") settingAct(key === "ArrowLeft" ? -1 : 1);
+  else if (key === "Enter" || key === " ") settingAct(0);
+  else if (key === "Escape" || key === "Backspace" || key === "s") closeSettings();
+  else return false;
+  return true;
+}
+function back() { // Backspace, and the first half of Esc
+  if (inPlayerControls()) setPlayerControls(false);
+  else if (mode === "guide") closeGuide();
+  else return false;
+  return true;
+}
+function mainKey(key) {
+  const guide = mode === "guide";
+  if (/^[0-9]$/.test(key)) typeDigit(key);
+  else switch (key) {
+    case "ArrowUp": if (guide) guideRows(-1, true); else surf(1); break;
+    case "ArrowDown": if (guide) guideRows(1, true); else surf(-1); break;
+    case "PageUp": if (guide) guideRows(-5, false); else surf(1); break;
+    case "PageDown": if (guide) guideRows(5, false); else surf(-1); break;
+    case "ArrowLeft": if (guide) guideTime(-1); else nudgeVolume(-0.05); break;
+    case "ArrowRight": if (guide) guideTime(1); else nudgeVolume(0.05); break;
+    case "Enter": if (guide) watch(gCh); else openGuide(); break;
+    case " ": if (guide) watch(gCh); else if (channels[tuned].kind === "ltn") ltnTogglePause(); else openGuide(); break;
+    case "g": if (guide) closeGuide(); else openGuide(); break;
+    case "n": if (guide) guideNow(); break;
+    case "s": openSettings(); break;
+    case "h": toggleFav(channels[guide ? gCh : tuned].id); break;
+    case "v": toggleFavOnly(); break;
+    case "i": banner(); break;
+    case "m": toggleMute(); break;
+    case "+": case "=": nudgeVolume(0.05); break;
+    case "-": case "_": nudgeVolume(-0.05); break;
+    case "f": case "F11": fullscreen(); break;
+    case "p": togglePlayerControls(); break;
+    case "u": appOnly("updateCheck", () => bridge.updateCheck()); break;
+    case "Escape": if (!back()) askQuit(); break;
+    case "Backspace": back(); break;
+    case "q": quitNow(); break;
+    default: return false;
+  }
+  return true;
+}
+addEventListener("keydown", (e) => {
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  let handled = true;
+  if (update) updateKey(key);
+  else if (quitAsked) quitKey(key);
+  else if (!channels.length) return;
+  else if (!started) begin();
+  else handled = settingsOpen ? settingsKey(key) : mainKey(key);
+  if (handled) e.preventDefault();
+});
+
+/* ---------- mouse ---------- */
+// Capture phase: what was open is read before the click's own handler changes it.
+document.addEventListener("click", (e) => {
+  if (update || quitAsked) return;
+  if (!started) return begin();
+  if (PLATFORM.web || settingsOpen || mode !== "tv") return;
+  if (e.target.closest("#pchint, #upnext")) return;
+  if (e.target.closest("#ltnpause")) return ltnTogglePause();
+  openGuide();
+}, true);
+if (!PLATFORM.web) {
+  document.addEventListener("dblclick", (e) => { if (started && !e.target.closest("#upnext")) fullscreen(); });
+  addEventListener("wheel", (e) => {
+    if (!started || update || quitAsked || !e.deltaY) return;
+    const down = e.deltaY > 0;
+    if (settingsOpen) { if (!sEdit) moveSetting(down ? 1 : -1, false); }
+    else if (mode === "guide") guideRows(down ? 1 : -1, true);
+    else surf(down ? -1 : 1);
+  }, { passive: true });
+}
+let idleTimer = null;
+addEventListener("mousemove", () => {
+  document.body.classList.remove("idle");
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => document.body.classList.add("idle"), 2500);
+});
+$("#pchint").onclick = () => setPlayerControls(false);
+$("#qyes").onclick = quitNow;
+$("#qno").onclick = dismissQuit;
+$("#uyes").onclick = () => update?.accept?.();
+$("#uno").onclick = closeUpdate;
+
+/* ---------- the app's messages ---------- */
+function setAccounts(status) {
+  const next = { twitch: !!status?.twitch, youtube: !!status?.youtube };
+  if (next.twitch === acct.twitch && next.youtube === acct.youtube) return;
+  acct = next;
+  renderSettings();
+  const kind = channels[tuned]?.kind;
+  if (started && (kind === "yt" || kind === "twitch")) tune(tuned, false); // the players must reload to pick up the login
+}
+bridge.onAskQuit?.(askQuit);
+if (bridge.onUpdate) {
+  bridge.onUpdate("update-available", offerUpdate);
+  bridge.onUpdate("update-progress", (percent) => { $("#ubar i").style.width = Math.min(100, Math.max(0, Number(percent) || 0)) + "%"; });
+  bridge.onUpdate("update-failed", updateFailed);
+  bridge.onUpdate("update-none", updateNone);
+}
+
+/* ---------- start-up ---------- */
+function startIndex() {
+  let found = S.startChannel ? channels.findIndex((c) => c.num === S.startChannel) : -1;
+  if (found < 0) try {
+    const last = localStorage.getItem("bw-last");
+    found = channels.findIndex((c) => c.id === last);
+  } catch { /* storage blocked */ }
+  return Math.max(0, found);
+}
+function begin() {
+  if (started || !channels.length) return;
+  started = true;
+  $("#start").style.display = "none";
+  tune(tuned);
+  bridge.accountStatus?.().then(setAccounts).catch(() => {});
+  bridge.onAccount?.(setAccounts);
+}
+async function boot() {
+  try {
+    await loadSettings();
+    bridge.onSettings?.((next) => { adoptSettings(next); applySettings(); });
+    applySettings();
+    injectLtnChannels();
+    ltnStart();
+    tuned = startIndex();
+    $("#start .go").textContent = PLATFORM.autoStart ? "TUNING IN..." : "TAP TO START";
+    if (PLATFORM.autoStart) setTimeout(begin, 3000);
+  } catch {
+    $("#start .go").textContent = "CANNOT REACH THE SERVICE. CHECK YOUR INTERNET CONNECTION.";
+  }
+}
+
+setInterval(() => {
+  if (mode !== "guide") return;
+  renderGuide();
+  if (!$("#gprev").hidden) ltnPreview(channels[gCh]);
+}, 15000);
+addEventListener("resize", () => {
+  renderGuide();
+  renderSettings();
+});
+
+const bootP = boot();

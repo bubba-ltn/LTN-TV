@@ -1,0 +1,6 @@
+# tv.lovethynerd.com/watch. Replaces the headers the parent folder sets for the form pages.
+Options -Indexes
+<IfModule mod_headers.c>
+  Header always set Content-Security-Policy "__CSP__; frame-ancestors 'none'"
+  Header always set Cache-Control "no-cache"
+</IfModule>

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LTN TV: before you watch</title>
+<!-- Nothing here comes from anywhere but the app itself. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<style>
+  /* the player's LTN colours (index.html) */
+  :root { --cyan: #46dcff; --mag: #ff2bb0; --panel: #0a0522; --bg: #120536; --lav: #cdb9ff; }
+  * { box-sizing: border-box; }
+  html { height: 100%; background: var(--bg); }
+  body { margin: 0; min-height: 100%; display: flex; padding: 16px; color: #fff; font-family: "Roboto Condensed", "Arial Narrow", Arial, sans-serif; line-height: 1.4; font-size: clamp(16px, min(2.6vh, 2vw), 40px); }
+  main { margin: auto; width: 100%; max-width: 46em; background: var(--panel); border: 3px solid var(--mag); border-radius: .5em; padding: 1.2em 1.8em; }
+  .logo { display: block; height: 2.6em; max-width: 100%; object-fit: contain; margin: 0 auto .4em; }
+  h1 { margin: 0 0 .5em; font-size: 1.7em; line-height: 1.2; text-align: center; color: var(--cyan); }
+  p { margin: 0 0 .8em; }
+  ul { list-style: none; margin: 0 0 1em; padding: 0; }
+  li { margin: 0 0 .3em; }
+  a { display: inline-block; color: var(--cyan); text-decoration: underline; padding: .15em .4em; border-radius: .25em; }
+  .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 1em; }
+  button { font: inherit; font-size: 1.2em; font-weight: 700; white-space: nowrap; min-width: 10em; min-height: 2.4em; color: #fff; background: var(--bg); border: 2px solid var(--lav); border-radius: .35em; cursor: pointer; }
+  a:focus, button:focus { outline: 4px solid #fff; outline-offset: 3px; }
+  button:focus { background: var(--cyan); color: var(--panel); }
+  .help { margin: .9em 0 0; text-align: center; color: var(--lav); font-size: .85em; }
+</style>
+</head>
+<body>
+<main role="dialog" aria-modal="true" aria-labelledby="title" aria-describedby="about terms">
+  <img class="logo" src="ltn-wordmark.png" alt="Love Thy Nerd">
+  <h1 id="title">Before you watch</h1>
+  <div id="about">
+    <p>LTN TV plays video from YouTube and Twitch, and shows news and pictures from other services. It uses YouTube API Services. None of them is contacted until you agree.</p>
+    <p>Once you agree, those services can see your IP address and basic details about your app. The YouTube and Twitch players can set cookies, show ads and measure what is played. Your settings and favorites stay on this PC. Love Thy Nerd does not collect what you watch.</p>
+  </div>
+  <p id="terms">By choosing <strong>I agree</strong>, you agree to the LTN TV privacy notice and to be bound by the YouTube Terms of Service. The Google Privacy Policy explains how Google handles your information.</p>
+  <ul aria-label="Read before you agree (opens in your web browser)">
+    <li><a href="https://ltn-tv-admin.ltn-tv-admin.workers.dev/privacy" data-doc="privacy">LTN TV privacy notice</a></li>
+    <li><a href="https://www.youtube.com/t/terms" data-doc="youtube">YouTube Terms of Service</a></li>
+    <li><a href="https://policies.google.com/privacy" data-doc="google">Google Privacy Policy</a></li>
+  </ul>
+  <div class="actions">
+    <button type="button" id="agree">I agree</button>
+    <button type="button" id="quit">Quit</button>
+  </div>
+  <p class="help">Arrow keys or Tab move. Enter chooses. Links open in your web browser.</p>
+</main>
+<script src="agree.js"></script>
+</body>
+</html>

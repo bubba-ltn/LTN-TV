@@ -1,0 +1,87 @@
+/* The browser version, on top of the app's own styles (index.html). Everything is in the normal page flow: nothing is fixed or floats over the screen,
+   so nothing can cover a player. YouTube's player stays at least 200 x 200 and Twitch's at least 400 x 300. */
+html, body.web { height: auto; min-height: 100%; overflow: auto; user-select: auto; }
+body.web.idle { cursor: auto; }
+body.web #banner, body.web #guide, body.web #settings, body.web #quit, body.web #upd, body.web #digits,
+body.web #pchint, body.web #upnext, body.web #unsay, body.web #msg, body.web #bars, body.web #nextlive { display: none !important; }
+body.web [hidden] { display: none !important; }
+body.web :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+body.web main { display: flex; flex-direction: column; }
+body.web #screen { position: relative; width: 100%; height: max(200px, min(56.25vw, 100vh - 160px)); height: max(200px, min(56.25vw, 100svh - 160px)); background: #000; }
+body.web[data-screen="tw"] #screen { height: max(300px, min(56.25vw, 100vh - 160px)); height: max(300px, min(56.25vw, 100svh - 160px)); }
+body.web #screen .layer { position: absolute; }
+body.web #yt, body.web #tw { inset: 0; }
+/* an ad break may be taller than the player was: the space grows, nothing is cut off */
+body.web[data-screen="break"] #screen { height: auto; }
+body.web #screen #brk { position: relative; inset: auto; min-height: max(200px, min(56.25vw, 100vh - 160px)); min-height: max(200px, min(56.25vw, 100svh - 160px)); pointer-events: auto; }
+body.web #brkbox { gap: 8px; padding: 12px; }
+body.web #brkfrom { font-size: 14px; }
+body.web #brktitle { font-size: clamp(20px, 4vw, 40px); }
+body.web #brktext, body.web #brklink { font-size: 16px; }
+body.web #brkimg { max-height: 30%; min-height: 0; }
+body.web #brkfoot { font-size: 14px; margin-top: 4px; }
+body.web #twp p { margin: auto; padding: 16px; max-width: 32ch; text-align: center; font-size: 18px; line-height: 1.5; }
+body.web #twp { position: absolute; inset: 0; display: flex; }
+body.web #twp a { color: var(--cyan); pointer-events: auto; } /* the narrow-screen notice is not a player */
+body.web #twp iframe { width: 100%; height: 100%; border: 0; }
+body.web #screen:fullscreen { width: 100%; height: 100%; }
+
+body.web #webinfo { padding: 12px 12px 0; }
+body.web #wpcnote { width: 100%; margin: 0 0 8px; padding: 8px 12px; white-space: normal; text-align: left; border-color: var(--cyan); }
+body.web #wpchint { margin: 0 0 8px; font-size: 14px; color: var(--lav); }
+body.web #wpchint.strong { padding: 8px 12px; font-size: 16px; font-weight: 700; color: #fff; border: 2px solid var(--cyan); border-radius: 6px; }
+body.web #webchannel { font-size: 14px; font-weight: 700; color: var(--cyan); margin: 0; }
+body.web #webtitle { margin: 2px 0; font-size: 20px; line-height: 1.25; }
+body.web #webnext, body.web #webstatus { margin: 2px 0; font-size: 15px; color: var(--lav); }
+body.web #webstatus:empty, body.web #webnext:empty { display: none; }
+body.web .bar { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+body.web button { font: inherit; font-size: 15px; font-weight: 700; color: #fff; background: #2a1258; border: 2px solid #6f55b8; border-radius: 6px; min-height: 44px; min-width: 44px; padding: 0 14px; white-space: nowrap; cursor: pointer; }
+body.web button[aria-pressed="true"] { border-color: var(--cyan); }
+body.web #wnext { background: var(--cyan); border-color: var(--cyan); color: var(--ink); }
+body.web #weblist { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 12px; }
+body.web #weblist button { display: grid; grid-template-columns: 2.6em minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center; text-align: left; padding: 6px 10px; border-color: transparent; }
+body.web #weblist button[aria-current="true"] { border-color: var(--mag); background: #3d1673; }
+body.web .wnum { grid-row: span 2; font-size: 20px; color: var(--cyan); }
+body.web .wname, body.web .wnow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.web .wnow { grid-column: 2; font-weight: 400; font-size: 14px; color: var(--lav); }
+body.web .wlive { grid-column: 3; grid-row: 1 / span 2; color: #ff8a8a; font-size: 13px; }
+body.web footer { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 8px 12px 24px; font-size: 14px; }
+body.web footer a { color: var(--cyan); display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+
+body.web #start { position: fixed; z-index: 100; justify-content: center; padding: 16px; }
+body.web #start .logo { height: auto; width: min(60vw, 60vh, 360px); }
+body.web #start .go { font: inherit; font-size: 22px; font-weight: 900; min-height: 56px; color: #fff; }
+body.web #start p { font-size: 16px; }
+
+/* LTN News: the TV page, re-flowed to fit a phone; it may be taller than the screen and scrolls with the page */
+body.web[data-screen="news"] #screen { height: max(320px, 62vh); height: max(320px, 62svh); overflow: auto; } /* it scrolls inside, so the buttons stay close */
+body.web[data-screen="news"] #screen:fullscreen { height: 100%; }
+body.web #screen #ltn { position: relative; inset: auto; min-height: 100%; padding: 16px 12px; gap: 12px; pointer-events: auto; }
+body.web #ltnhead { font-size: 20px; gap: 12px; }
+body.web #ltnnote { font-size: 15px; }
+body.web #ltnbody { overflow: visible; }
+body.web #ltnfoot { font-size: 13px; flex-wrap: wrap; gap: 8px; }
+body.web #ltnpause { display: none; }
+body.web .lgrid3 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 12px; }
+body.web .lgrid3 .lct { font-size: 15px; }
+body.web .lgrid3 .lcs { font-size: 13px; white-space: normal; }
+body.web .lrow, body.web .lshows .lrow { grid-template-columns: minmax(0, 1fr); gap: 2px; font-size: 15px; padding: 8px 10px; }
+body.web .lra { text-align: left; }
+body.web .llive { grid-template-columns: 96px minmax(0, 1fr) auto; gap: 10px; }
+body.web .llive .lthumb { width: 96px; height: 54px; }
+body.web .llive .ltxt, body.web .llive .lrs, body.web .llive .lra, body.web .llive .lnum { font-size: 14px; }
+body.web .ltw { flex-wrap: wrap; gap: 12px; }
+body.web .ltwimg { flex: 1 1 260px; }
+body.web .ltwtxt { flex: 1 1 220px; gap: 8px; }
+body.web .ltitle { font-size: 22px; }
+body.web .lsub, body.web .lstat { font-size: 16px; }
+body.web .lmsg { font-size: 20px; }
+
+/* a wide screen: the channel list beside the player */
+@media (min-width: 900px) and (min-height: 500px) {
+  body.web main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto auto auto 1fr; align-items: start; }
+  body.web main > * { grid-column: 1; }
+  body.web #weblist { grid-column: 2; grid-row: 1 / span 4; max-height: 100vh; overflow: auto; padding: 12px; }
+  body.web #screen, body.web[data-screen="tw"] #screen { height: max(300px, min((100vw - 320px) * .5625, 100vh - 190px)); }
+}

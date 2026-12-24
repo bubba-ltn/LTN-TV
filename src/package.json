@@ -1,0 +1,64 @@
+{
+  "name": "ltn-tv",
+  "productName": "LTN TV",
+  "version": "2.14.1",
+  "description": "LTN TV: Love Thy Nerd, always on.",
+  "main": "main.js",
+  "author": "Love Thy Nerd Ministries, Inc.",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "build:web": "node ../scripts/build-web.js",
+    "dist": "electron-builder --win nsis portable"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "tv.lovethynerd.ltntv",
+    "productName": "LTN TV",
+    "copyright": "Copyright © 2026 Love Thy Nerd Ministries, Inc.",
+    "icon": "icon.png",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "missions.js",
+      "accounts.js",
+      "feeds.js",
+      "http.js",
+      "update.js",
+      "release-key.js",
+      "local-server.js",
+      "settings.js",
+      "consent.js",
+      "icon.png",
+      "renderer/**/*"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "artifactName": "LTN-TV-Setup-${version}.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "LTN TV",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "LTN-TV-Portable-${version}.${ext}"
+    }
+  }
+}
