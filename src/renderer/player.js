@@ -141,8 +141,21 @@ function tune(index, showBanner = true) {
   renderGuide();
   requestPreview();
 }
+/** Is the tuned channel still on screen or on its way? (A Twitch player that never loaded is not: choosing it again tries again.) */
+function onAir() {
+  const on = (id) => $("#" + id).classList.contains("on");
+  if (on("tw") && !$("#twp").firstChild) return false;
+  return ["ltn", "yt", "tw", "brk"].some(on) || $("#bars").style.display === "flex";
+}
+/** The viewer chose a channel. The one already running is just shown, never loaded again (tune() is what loads). */
+function select(index) {
+  if (index !== tuned || !onAir()) return tune(index);
+  setPlayerControls(false);
+  banner();
+  renderGuide();
+}
 function surf(dir) {
-  if (channels.length) tune(neighbour(chList(), tuned, dir));
+  if (channels.length) select(neighbour(chList(), tuned, dir));
 }
 
 /* ---------- number entry ---------- */
@@ -160,7 +173,7 @@ function typeDigit(digit) {
     box.style.display = "none";
     if (found < 0) return;
     closeGuide();
-    tune(found);
+    select(found);
   }, !longer ? 300 : typed.length === 1 ? 1800 : 700);
 }
 
@@ -248,18 +261,55 @@ function closeGuide() {
 }
 function watch(index) {
   closeGuide();
-  tune(index);
+  select(index);
+}
+
+/* the channel cell's right side: its YouTube logo, or LTN's icon for LTN's own channels, or else its name */
+const deadLogos = new Set(); // pictures that failed once are not asked for again
+function guideLogo(channel) {
+  const slot = make("span", "glogo");
+  const name = () => make("span", "gname", channel.name);
+  const picture = (src) => {
+    const img = make("img");
+    img.alt = channel.name;
+    img.referrerPolicy = "no-referrer";
+    img.src = src;
+    return img;
+  };
+  if (channel.kind === "ltn" || channel.id === "ltn-bible") {
+    slot.classList.add("own"); // both have the same icon, so a word tells them apart
+    slot.append(picture("../icon.png"), make("span", "gname", channel.name.replace(/^LTN (DAILY )?/, "")));
+    return slot;
+  }
+  const ytid = channel.ytid || (channel.kind === "twitch" ? LTN.playsId : "");
+  const url = ytid && typeof ltnLogo === "function" ? ltnLogo(ytid) : "";
+  if (!/^https:\/\//.test(url) || deadLogos.has(url)) {
+    slot.append(name());
+    return slot;
+  }
+  const img = picture(url);
+  img.onerror = () => { deadLogos.add(url); slot.replaceChildren(name()); };
+  slot.append(img);
+  return slot;
+}
+function guideCell(channel) {
+  const box = make("button", "gch"), id = make("span", "gid");
+  const fav = isFav(channel.id), live = isLive(channel);
+  box.type = "button";
+  box.tabIndex = -1; // the arrow keys move in the guide
+  box.title = channel.name;
+  box.setAttribute("aria-label", "Channel " + channel.num + ", " + channel.name + (fav ? ", favorite" : "") + (live ? ", live" : ""));
+  id.append(make("b", "", channel.num));
+  if (fav) id.append(make("i", "gstar", "\u2605"));
+  if (live) id.append(make("i", "glive", "LIVE"));
+  box.append(id, guideLogo(channel));
+  return box;
 }
 
 function guideRow(index, now) {
   const channel = channels[index], end = gEdge + SPAN;
   const row = make("div", index === tuned ? "grow cur" : "grow");
-  const box = make("button", "gch");
-  box.type = "button";
-  box.tabIndex = -1; // the arrow keys move in the guide
-  box.classList.toggle("fav", isFav(channel.id));
-  box.classList.toggle("onair", isLive(channel));
-  box.append(make("b", "", channel.num), make("span", "", channel.name));
+  const box = guideCell(channel);
   box.onclick = () => watch(index);
   const track = make("div", "gtrack");
   for (const p of ltnPrograms(channel, gEdge, end)) {
@@ -328,7 +378,7 @@ function renderGuide() {
     return tick;
   }));
 
-  const rows = $("#grows"), gap = innerHeight * 0.01;
+  const rows = $("#grows"), gap = 0; // rows touch: each section is one surface
   const fit = Math.max(3, Math.floor((rows.clientHeight + gap) / (innerHeight * 0.084 + gap)));
   const highlight = list.indexOf(gCh), group = list.findIndex((i) => channels[i].grp === "NCMC");
   const firstRow = (count) => Math.max(0, Math.min(Math.max(Math.min(gTop, highlight), highlight - count + 1), list.length - count));
@@ -341,7 +391,9 @@ function renderGuide() {
   const drawn = [];
   for (let at = gTop; at < Math.min(gTop + count, list.length); at++) {
     if (at === group) drawn.push(make("div", "ghead", "NERD CULTURE MINISTRY COLLECTIVE"));
-    drawn.push(guideRow(list[at], now));
+    const row = guideRow(list[at], now);
+    if (at === list.length - 1 || at + 1 === group) row.classList.add("last"); // last of its section
+    drawn.push(row);
   }
   rows.replaceChildren(...drawn);
   guideInfo(now);

@@ -51,13 +51,23 @@ function ltnCleanLive(d) {
   return { youtube, twitch, configVersion: Number.isFinite(d.configVersion) ? d.configVersion : null };
 }
 
+// A channel picture may only come from Google's image hosts (the server checks the same way: feed/youtube.js).
+function ltnChannelPicture(v) {
+  try {
+    const u = new URL(String(v));
+    const google = u.hostname === "yt3.ggpht.com" || u.hostname.endsWith(".googleusercontent.com");
+    return u.protocol === "https:" && google && !u.port && !u.username && !u.password && u.href.length <= 500 && /^[\w.~%=\/:-]+$/.test(u.href) ? u.href : "";
+  } catch { return ""; }
+}
 function ltnCleanNews(d) {
   const list = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
   const videos = list(d.videos, LTN_FEED.maxChannels * 5).filter((v) => v && ltnVid(v.id) && ltnUc(v.channel))
     .map((v) => ({ id: v.id, t: ltnStr(v.title, 200), at: ltnSecs(v.at) * 1000, show: ltnStr(v.show, 60), cid: v.channel }));
   const posts = list(d.posts, 9).filter((p) => p && ltnStr(p.title, 200))
     .map((p) => ({ t: ltnStr(p.title, 200), at: ltnSecs(p.at) * 1000, by: ltnStr(p.by, 60), cat: ltnStr(p.category, 60), img: String(p.image || "").length <= 500 ? ltnHttps(p.image) : "", text: ltnStr(p.text, 220) }));
-  return { videos, posts, generated: ltnSecs(d.generated) * 1000 };
+  const logos = new Map(Object.entries(ltnObj(d.logos)).slice(0, LTN_FEED.maxChannels)
+    .map(([id, url]) => [id, ltnChannelPicture(url)]).filter(([id, url]) => ltnUc(id) && url));
+  return { videos, posts, logos, generated: ltnSecs(d.generated) * 1000 };
 }
 
 // A break picture may only come from a host we control: lovethynerd.com, its subdomains, or our server.
@@ -123,6 +133,11 @@ const ltnFeedTw = (login) => { const e = ltnDocs.live && ltnDocs.live.twitch.get
 function ltnFeedNews() {
   const n = ltnDocs.news;
   return n && Date.now() - ltnDocAt.news <= LTN_FEED.newsMaxAge && Date.now() - n.generated <= LTN_FEED.newsMaxOld ? n : null;
+}
+/** The address of a channel's picture, or "" (none known). Unlike the news it does not go stale, only too old to keep. */
+function ltnLogo(youtubeChannelId) {
+  const n = ltnDocs.news;
+  return (n && Date.now() - ltnDocAt.news <= LTN_FEED.keepMs && n.logos.get(youtubeChannelId)) || "";
 }
 const ltnFeedBreaks = () => (ltnDocs.breaks && Date.now() - ltnDocAt.breaks <= LTN_FEED.breaksMaxAge ? ltnDocs.breaks : null);
 /** The published config version, only while the live status is being kept up to date (null = cannot tell). */

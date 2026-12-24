@@ -6,7 +6,7 @@
   const list = el("weblist"), rows = new Map(); // channel id -> its button
   let listSig = "", room = null;
 
-  const go = (i) => { if (!started) begin(); tune(i, false); render(); };
+  const go = (i) => { if (!started) begin(); select(i); render(); };
   function step(d) { if (!started) return begin(); surf(d); render(); }
 
   function captions() {

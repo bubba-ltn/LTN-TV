@@ -8,7 +8,49 @@
   const shown = (n) => { const s = getComputedStyle(n); return s.display !== "none" && s.visibility !== "hidden"; };
   const set = (name, px) => { const v = px + "px", st = document.documentElement.style; if (st.getPropertyValue(name) !== v) st.setProperty(name, v); };
 
+  // A change of size glides instead of jumping: 250ms, or twice that when the picture changes by more than half. It starts gently and finishes quickly.
+  // The picture itself is resized (not stretched with a transform), so it never looks squashed on the way.
+  const EASE = "cubic-bezier(0.6, 0, 0.8, 1)", SHORT = 250, LONG = 500;
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  let glide = null, holds = [], screen = "", last = null;
+  const playing = () => PLAYERS.map(el).find((n) => n.classList.contains("on")) || null;
+  const box = (r) => ({ top: r.top + "px", left: r.left + "px", width: r.width + "px", height: r.height + "px", right: "auto", bottom: "auto" });
+  const same = (a, b) => ["top", "left", "width", "height"].every((k) => Math.abs(a[k] - b[k]) < 1);
+  const share = (a, b) => Math.abs(a - b) / Math.max(a, b, 1); // of the larger one, so shrinking and growing back take the same time
+  const touches = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+  // Move the player from where it is on screen now to where the styles have just put it.
+  function move(node, from, running) {
+    const to = node.getBoundingClientRect();
+    const carryOn = running && running.node === node && same(running.to, to); // the same move, asked for again
+    if (!carryOn && same(from, to)) return;
+    const duration = carryOn ? running.duration : Math.max(share(from.width, to.width), share(from.height, to.height)) > 0.5 ? LONG : SHORT;
+    const frames = carryOn ? running.frames : [box(from), box(to)];
+    const anim = node.animate(frames, { duration, easing: EASE });
+    if (carryOn) anim.currentTime = running.at;
+    glide = { node, anim, to, frames, duration };
+    anim.onfinish = () => { glide = null; };
+    // A notice appears at once, but the player takes a moment to get out of its way: until it has, the notice stays unseen.
+    for (const id of [...TOP, ...BOTTOM]) {
+      const n = el(id);
+      if (shown(n) && touches(n.getBoundingClientRect(), from)) holds.push(n.animate([{ opacity: 0 }, { opacity: 0 }], { duration: duration - (carryOn ? running.at : 0) }));
+    }
+  }
+
   function layout() {
+    const node = playing(), from = node && node === last && node.getBoundingClientRect(); // includes a move still under way
+    const running = glide && { ...glide, at: glide.anim.currentTime || 0 };
+    glide?.anim.cancel();
+    for (const h of holds) h.cancel();
+    holds = []; glide = null;
+    const sameScreen = screen === innerWidth + "x" + innerHeight; // a resized window is followed at once
+    screen = innerWidth + "x" + innerHeight;
+    last = node;
+    arrange();
+    if (from && sameScreen && !still.matches) move(node, from, running);
+  }
+
+  function arrange() {
     const player = PLAYERS.some((id) => el(id).classList.contains("on"));
     const dock = player && MENUS.some((id) => el(id).classList.contains("on"));
     document.body.classList.toggle("hasplayer", player);
@@ -21,6 +63,17 @@
       for (const id of TOP) if (shown(el(id))) top = Math.max(top, Math.ceil(el(id).getBoundingClientRect().bottom) + GAP);
       for (const id of BOTTOM) if (shown(el(id))) bottom = Math.max(bottom, Math.ceil(innerHeight - el(id).getBoundingClientRect().top) + GAP);
     }
+    // Keep the player the shape of the picture, so the space around it shows our background, not the player's own black bars.
+    let side = 0;
+    if (player && !dock) {
+      const room = innerHeight - top - bottom, w = Math.min(innerWidth, room * 16 / 9), h = w * 9 / 16;
+      if (w >= 400 && h >= 300) { // Twitch needs at least that much; in a smaller space the player takes all of it
+        side = Math.floor((innerWidth - w) / 2);
+        const spare = Math.floor((room - h) / 2);
+        top += spare; bottom += spare;
+      }
+    }
+    set("--player-side", side);
     set("--player-top", top);
     set("--player-bottom", bottom);
   }
