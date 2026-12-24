@@ -1,8 +1,6 @@
-// Channel switching: the player script (renderer/ltn.js) run against a stand-in page, and the live checks in feeds.js.
+// Channel switching: the player script (renderer/ltn.js) run against a stand-in page.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { EventEmitter } = require("events");
-const { createFeeds } = require("../feeds");
 const { page } = require("./page");
 
 const UC = "UC" + "a".repeat(22);
@@ -46,24 +44,9 @@ test("Twitch: only an uptime means live; an error or limit notice keeps the last
   }
 });
 
-test("a live stream ends only on a second 'not live', and a failed check changes nothing", async () => {
-  let answer = { live: true, vid: "aaaaaaaaaaa" };
-  const p = page({ ytLive: () => answer });
-  const check = async (next) => { answer = next; p.clock.now += 75000; await p.run(`ltnCheckYt('${UC}')`); return p.run(`ltnLiveMap['${UC}'].live`); };
-  assert.equal(await check({ live: true, vid: "aaaaaaaaaaa" }), true);
-  assert.equal(await check({ live: false }), true);
-  assert.equal(await check(undefined), true);
-  assert.equal(await check({ live: true, vid: "aaaaaaaaaaa" }), true);
-  assert.equal(await check({ live: false }), true, "the count starts again after a 'live'");
-  answer = { live: false };
-  await p.run(`ltnCheckYt('${UC}')`); // another check at the same moment
-  assert.equal(p.run(`ltnLiveMap['${UC}'].live`), true);
-  assert.equal(await check({ live: false }), false);
-});
-
 test("drift: no seek while buffering or in an advert, and only one per programme", () => {
   const p = page();
-  p.run(`ytSched = ltnBuildSchedule([{ id: "aaaaaaaaaaa", len: 3000 }], "x"); ytSchedActive = true; ytLoadAt = Date.now();`);
+  p.run(`ytSched = { order: [{ id: "aaaaaaaaaaa", len: 3000, start: Date.now() / 1000 - 100 }], end: Date.now() / 1000 + 2900 }; ytUntil = ytSched.end; ytSchedActive = true; ytLoadAt = Date.now();`);
   const seeks = () => p.posted.filter((m) => m.msg.func === "seekTo").length;
   p.run(`ytShow('https://www.youtube-nocookie.com/embed/aaaaaaaaaaa', 1)`);
   const offset = () => p.run("schedAt(ytSched, Date.now() / 1000).offset");
@@ -82,42 +65,9 @@ test("drift: no seek while buffering or in an advert, and only one per programme
   assert.equal(seeks(), 1);
 });
 
-/** A stand-in for Electron's net: address -> {status, body}. */
-const fakeNet = (routes) => ({
-  request({ url }) {
-    const req = new EventEmitter();
-    req.setHeader = () => {};
-    req.abort = () => {};
-    req.end = () => setImmediate(() => {
-      const r = routes[url] || { status: 404, body: "" };
-      const res = (async function* () { yield Buffer.from(r.body || ""); })();
-      res.statusCode = r.status || 200;
-      req.emit("response", res);
-    });
-    return req;
-  },
-});
-
-test("a live check that cannot be read is an error, not 'not live'", async () => {
-  const live = "https://www.youtube.com/channel/" + UC + "/live";
-  const ask = (routes) => createFeeds(fakeNet(routes))("ytLive", UC);
-  const canonical = (to) => `<link rel="canonical" href="https://www.youtube.com/${to}">`;
-  await assert.rejects(ask({ [live]: { status: 429, body: canonical("channel/" + UC) } }), /429/);
-  await assert.rejects(ask({ [live]: { body: "<html>something else</html>" } }), /unreadable/);
-  assert.deepEqual(await ask({ [live]: { body: canonical("channel/" + UC) } }), { live: false });
-  assert.equal((await ask({ [live]: { body: canonical("watch?v=aaaaaaaaaaa") + '"isLive":true' } })).live, true);
-  const soon = canonical("watch?v=aaaaaaaaaaa") + '"isUpcoming":true "isLive":true';
-  assert.deepEqual(await ask({ [live]: { body: soon } }), { live: false }, "a scheduled stream is not on yet");
-  assert.deepEqual(await ask({ [live]: { body: soon + '"width":1920,"height":1080,"quality"' } }), { live: false });
-  // a vertical stream, and the list of the channel's other streams cannot be read
-  const tall = canonical("watch?v=aaaaaaaaaaa") + '"isLive":true "width":720,"height":1280,"quality"';
-  await assert.rejects(ask({ [live]: { body: tall } }), /404/);
-  await assert.rejects(createFeeds(fakeNet({ "https://decapi.me/twitch/uptime/abc": { status: 429, body: "5 seconds" } }))("twitch", "abc", "uptime"), /429/);
-});
-
 test("coming up names the next programme only while the player is on the scheduled one", () => {
   const p = page();
-  p.run("ytSched = ltnBuildSchedule([{ id: 'aaaaaaaaaaa', title: 'One', len: 600 }, { id: 'bbbbbbbbbbb', title: 'Two', len: 600 }], 1); ytSchedActive = true");
+  p.run("var s = Date.now() / 1000 - 100; ytSched = { order: [{ id: 'aaaaaaaaaaa', title: 'One', len: 600, start: s }, { id: 'bbbbbbbbbbb', title: 'Two', len: 600, start: s + 600 }], end: s + 1200 }; ytSchedActive = true");
   assert.equal(p.run("ltnComingUp()"), null); // nothing reported yet
   const a = p.run("schedAt(ytSched, Date.now() / 1000)");
   p.run(`ytInfo.videoData = { video_id: '${a.it.id}' }`);

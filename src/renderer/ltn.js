@@ -3,7 +3,8 @@
 //   LTN PLAYS GAMES the Twitch stream when live, otherwise the LTN Plays Games YouTube channel on shuffle, with a note about the next stream
 //   LTN DAILY BIBLE the LTN Daily Audio Bible playlist, played through in order
 //   one channel per YouTube show: always on, joined mid-programme like a TV channel, and the live stream whenever the show is live
-// The schedule, live status and news come from the shared feed (feed.js) when it has them, and are otherwise read by this PC itself.
+// The schedule, live status and news come from the shared feed (feed.js). Without it a show plays its uploads playlist, no YouTube channel counts as
+// live, and the news is read from YouTube's RSS feeds and lovethynerd.com. YouTube's ordinary web pages are never read.
 // Loaded before player.js; everything here is used at run time, after player.js has defined the helpers ($, channels, flash, clock, ...).
 const LTN = {
   numLatest: 1, numBible: 2, numTwitch: 3, // channel numbers: LTN News, LTN Daily Audio Bible, LTN Plays Games; the shows follow from 4
@@ -101,7 +102,7 @@ const LTN = {
     { id: "UCjJEmqOToVh-jYDJePEBcvQ", num: 11, name: "FAITH & FANDOM", info: "Faith & Fandom Podcast, @FaithAndFandomLTN" },
     { id: "UCda5tLEdzlfm3FtLi4rLQyA", num: 12, name: "SATELLITE STORIES", info: "@SatelliteStoriesLTN" },
     { id: "UCTDE0NRt9QqeUByTE6WM0kQ", num: 13, name: "TWO WORDS", info: "Two Words Podcast, @TwoWordsLTN" },
-    { id: "UCT67V7nvgWuygXAORpiU7iA", num: 14, name: "CHURCH NERDS", info: "@ChurchNerdsLTN", lists: ["PLibAByUqZ709C0hUA32FN7D6ZupQruwQt"] }, // lists: extra playlists whose videos are scheduled on this channel too (the older Church Nerds episodes). To CHANGE them later, add listsPrev + listsFrom (>= 2 hours ahead): see README, "the 2-hour rule"
+    { id: "UCT67V7nvgWuygXAORpiU7iA", num: 14, name: "CHURCH NERDS", info: "@ChurchNerdsLTN" },
     { id: "UCXhCjTVjYof3F1tUfmem5hw", num: 15, name: "BIBLE THUMP", info: "@BibleThumpLTN" },
   ],
 };
@@ -109,7 +110,7 @@ const LTN = {
 const ltnFree = (n) => { while (channels.some((c) => c.num === n)) n++; return n; };
 const ltnAdd = (c) => { if (!channels.some((x) => x.id === c.id)) { c.cat = c.cat || "Love Thy Nerd"; channels.push(c); } };
 function ltnInjectShows() { // one channel per YouTube show in LTN.shows
-  const mk = (s, num) => ({ id: "ltn-yt-" + s.id, num, name: s.name, kind: "yt", ytid: s.id, yt: { list: "UULF" + s.id.slice(2), sched: true, wall: true, random: s.id === LTN.playsId, extra: s.lists || [], extraPrev: s.listsPrev || null, extraFrom: ltnWhen(s.listsFrom) }, twitch: s.twitch || [], grp: s.group === "NCMC" ? "NCMC" : "LTN", cat: s.group === "NCMC" ? "Nerd Culture Ministry Collective" : undefined, blurb: s.info + ": full videos only, no Shorts. Always on and shuffled, the same for everyone, and the live stream whenever the show is live." + ((s.twitch || []).length ? " Also switches to Twitch (" + s.twitch.join(", ") + ") whenever that is live." : "") });
+  const mk = (s, num) => ({ id: "ltn-yt-" + s.id, num, name: s.name, kind: "yt", ytid: s.id, yt: { list: "UULF" + s.id.slice(2), sched: true, wall: true, random: s.id === LTN.playsId }, twitch: s.twitch || [], grp: s.group === "NCMC" ? "NCMC" : "LTN", cat: s.group === "NCMC" ? "Nerd Culture Ministry Collective" : undefined, blurb: s.info + ": full videos only, no Shorts. Always on and shuffled, the same for everyone, and the live stream whenever the show is live." + ((s.twitch || []).length ? " Also switches to Twitch (" + s.twitch.join(", ") + ") whenever that is live." : "") });
   for (const s of LTN.shows) {
     if (s.hidden) { ltnPlaysCh = mk(s, 0); ltnPlaysCh.cat = "Love Thy Nerd"; continue; } // a source only, not in the lineup
     ltnAdd(mk(s, ltnFree(s.num)));
@@ -155,19 +156,8 @@ function isLive(ch) {
   return false;
 }
 
-/* ---------- Shorts are ignored everywhere ---------- */
-const feed = (name, ...args) => window.bw.feed(name, ...args); // the app reads other sites for the page (feeds.js)
-const ytShortCache = new Map();
-async function ytIsShort(id) {
-  if (!id) return false;
-  if (ytShortCache.has(id)) return ytShortCache.get(id);
-  let short = false;
-  try { short = await feed("ytIsShort", id); } catch { short = false; } // cannot tell: treat as a normal video
-  ytShortCache.set(id, short);
-  return short;
-}
-
 /* ---------- data pulls ---------- */
+const feed = (name, ...args) => window.bw.feed(name, ...args); // the app reads other sites for the page (feeds.js)
 const ltnXml = async (name, id) => new DOMParser().parseFromString(await feed(name, id), "text/xml");
 async function ltnYoutube() {
   const out = [], shows = [];
@@ -181,10 +171,6 @@ async function ltnYoutube() {
       const show = ltnTag(doc.getElementsByTagName("author")[0] || doc.documentElement, "name") || s.name;
       vids = [...doc.getElementsByTagName("entry")].slice(0, 5).map((e) => ({ id: ltnTag(e, "yt:videoId"), t: ltnTag(e, "title"), at: Date.parse(ltnTag(e, "published")) || 0, show, cid: s.id }));
     } catch { vids = []; }
-    if (!vids.length) { // the feed is down (YouTube has switched it off at times): read the same uploads list from its page instead
-      const now = Date.now();
-      vids = (await ltnFetchList("UULF" + s.id.slice(2))).slice(0, 5).map((v) => ({ id: v.id, t: v.title, at: v.age ? now - v.age : 0, show: s.name, cid: s.id }));
-    }
     out.push(...vids);
     if (vids[0]) shows.push(vids[0]);
   }));
@@ -300,12 +286,11 @@ function ltnTwOver(login) {
   ltnTwMap[login] = { live: false, uptime: "", title: "", game: "" };
   ltnLiveChanged();
 }
-const ytLive = (id) => feed("ytLive", id); // is the channel live? (widescreen streams only)
-// a check that fails changes nothing
-async function ltnCheckYt(id) {
-  const shared = ltnFeedYt(id);
-  if (shared) return ltnTakeYt(id, shared);
-  try { ltnLiveMap[id] = ltnSettle("yt:" + id, ltnLiveMap[id], await ytLive(id)); } catch { /* keep the last answer */ }
+// Live or not comes only from the shared feed, which has already asked twice before it says a stream is over. With no current answer: not live.
+function ltnCheckYt(id) {
+  const e = ltnFeedYt(id);
+  if (e) ltnLiveMap[id] = { live: e.live, vid: e.vid, title: e.title };
+  else delete ltnLiveMap[id];
 }
 async function ltnCheckTwitch() {
   const shared = ltnFeedTw(LTN.twitch);
@@ -314,13 +299,6 @@ async function ltnCheckTwitch() {
 }
 // ---- the same answers, from the shared feed ----
 const ltnTaken = {}; // key -> the `checked` time last used, so one answer is never counted as two
-function ltnTakeYt(id, e) {
-  const prev = ltnLiveMap[id], next = { live: e.live, vid: e.vid, title: e.title, shared: true };
-  // the server has already asked twice before it says a stream is over; a stream this PC found itself is confirmed here as usual
-  if (next.live || !(prev && prev.live) || prev.shared) { delete ltnMissAt["yt:" + id]; ltnLiveMap[id] = next; }
-  else if (ltnTaken["yt:" + id] !== e.checked) ltnLiveMap[id] = ltnSettle("yt:" + id, prev, next);
-  ltnTaken["yt:" + id] = e.checked;
-}
 const ltnUptime = (startedAt) => {
   const m = startedAt ? Math.max(1, Math.floor((Date.now() / 1000 - startedAt) / 60)) : 0, h = Math.floor(m / 60);
   const unit = (n, w) => (n ? n + " " + w + (n === 1 ? "" : "s") : "");
@@ -338,13 +316,18 @@ function ltnTakeTwitch(login, e) { // login "" = our own Twitch channel (ltnTw),
 async function ltnFeedLivePoll() {
   await ltnFeedFetch("live");
   const before = JSON.stringify(ltnLiveSnap());
-  for (const s of LTN.shows) { const e = ltnFeedYt(s.id); if (e) ltnTakeYt(s.id, e); }
+  for (const s of LTN.shows) ltnCheckYt(s.id);
+  const sched = ltnDocs.schedule, now = Date.now() / 1000; // with no timeline that covers now, do not wait half an hour to ask again
+  if (!sched || ![...sched.channels.values()].some((c) => now >= c.begin && now < c.end)) ltnFeedListPoll();
   for (const l of ltnTwLogins()) { const e = ltnFeedTw(l); if (e) ltnTakeTwitch(l, e); }
   const own = ltnFeedTw(LTN.twitch);
   if (own) ltnTakeTwitch("", own);
   if (JSON.stringify(ltnLiveSnap()) !== before) ltnLiveChanged();
 }
-async function ltnFeedListPoll() { await Promise.all(["schedule", "news", "breaks"].map(ltnFeedFetch)); }
+async function ltnFeedListPoll() {
+  await Promise.all(["schedule", "news", "breaks"].map(ltnFeedFetch));
+  if (mode === "guide") renderGuide();
+}
 function ltnSpotifyList() { // [{id, t}]: the built-in list, or the playlists pasted in Settings
   const base = LTN.spotify.playlists.map((p) => ({ id: p[0], t: p[1] }));
   const text = (S.spotifyLinks || "").trim();
@@ -394,7 +377,7 @@ function ltnLiveChanged() {
 async function ltnLivePoll() {
   const before = JSON.stringify(ltnLiveSnap());
   await ltnCheckTwitch();
-  await Promise.allSettled(LTN.shows.map((s) => ltnCheckYt(s.id)));
+  for (const s of LTN.shows) ltnCheckYt(s.id);
   await ltnTwPoll();
   if (JSON.stringify(ltnLiveSnap()) !== before) ltnLiveChanged();
 }
@@ -403,16 +386,15 @@ async function ltnPollTuned() {
   const ch = channels[tuned];
   if (!started || !ltnIsOwn(ch)) return;
   const before = JSON.stringify(ltnLiveSnap());
-  if (ch.kind === "twitch") { await ltnCheckTwitch(); if (!(ltnTw && ltnTw.live) && ltnMirror()) await ltnCheckYt(LTN.playsId); }
-  else if (ch.kind === "yt" && ch.ytid) { await ltnCheckYt(ch.ytid); if (ch.twitch && ch.twitch.length) await ltnTwPoll(ch.twitch); }
+  if (ch.kind === "twitch") { await ltnCheckTwitch(); if (!(ltnTw && ltnTw.live) && ltnMirror()) ltnCheckYt(LTN.playsId); }
+  else if (ch.kind === "yt" && ch.ytid) { ltnCheckYt(ch.ytid); if (ch.twitch && ch.twitch.length) await ltnTwPoll(ch.twitch); }
   if (JSON.stringify(ltnLiveSnap()) !== before) ltnLiveChanged();
 }
 /* ---------- remote config: channels, extra news pages, the banner and the stream schedule come from the admin backend ---------- */
 // LTN.remote is the address of the backend's public /config.json. It is polled once a minute, whichever channel is on, so a change published there
 // shows up here by itself. If it cannot be reached the last good copy (kept on this PC) or the built-in lineup is used, so nothing breaks.
 const LTN_SHOWS0 = LTN.shows.slice(), LTN_SCHEDULE0 = LTN.schedule;
-const ltnWhen = (v) => { const t = typeof v === "number" ? v : Date.parse(v || ""); return Number.isFinite(t) ? t : 0; }; // a time given as a date string or milliseconds -> milliseconds (0 = none)
-const ltnShowSig = (list) => list.map((s) => s.id + "|" + s.name + "|" + s.num + "|" + (s.lists || []).join(",") + "|" + (s.listsPrev || []).join(",") + "|" + ltnWhen(s.listsFrom) + "|" + (s.twitch || []).join(",") + "|" + (s.group || "")).join(";");
+const ltnShowSig = (list) => list.map((s) => s.id + "|" + s.name + "|" + s.num + "|" + (s.twitch || []).join(",") + "|" + (s.group || "")).join(";");
 let ltnCfgVer = 0, ltnCfgSig = ltnShowSig(LTN_SHOWS0.filter((s) => !s.hidden)), ltnRemoteBusy = false;
 const ltnStr = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
 const ltnHttps = (v) => { try { const u = new URL(String(v)); return u.protocol === "https:" ? u.href : ""; } catch { return ""; } };
@@ -425,9 +407,7 @@ function ltnCleanCfg(c) { // never trust what came over the wire: keep only well
     for (const s of c.shows.slice(0, 40)) {
       if (!s || !/^UC[\w-]{22}$/.test(String(s.id)) || seen.has(s.id)) continue;
       seen.add(s.id);
-      const src = Array.isArray(s.lists) ? s : (LTN_SHOWS0.find((x) => x.id === s.id) || {}); // a show with no "lists" keeps the built-in ones, and any change scheduled for them
-      const ids = (a) => (Array.isArray(a) ? a : []).map(String).filter((l) => /^PL[\w-]{10,60}$/.test(l)).slice(0, 3);
-      list.push({ group: (s.group !== undefined ? s.group : (LTN_SHOWS0.find((x) => x.id === s.id) || {}).group) === "NCMC" ? "NCMC" : "LTN", id: s.id, name: ltnStr(s.name, 40).toUpperCase() || "CHANNEL", info: ltnStr(s.info, 120), num: 4 + list.length, lists: ids(src.lists), listsPrev: Array.isArray(src.listsPrev) ? ids(src.listsPrev) : null, listsFrom: ltnWhen(src.listsFrom), twitch: [...new Set((Array.isArray(s.twitch) ? s.twitch : (LTN_SHOWS0.find((x) => x.id === s.id) || {}).twitch || []).map(ltnTwLogin).filter(Boolean))].slice(0, 3) });
+      list.push({ group: (s.group !== undefined ? s.group : (LTN_SHOWS0.find((x) => x.id === s.id) || {}).group) === "NCMC" ? "NCMC" : "LTN", id: s.id, name: ltnStr(s.name, 40).toUpperCase() || "CHANNEL", info: ltnStr(s.info, 120), num: 4 + list.length, twitch: [...new Set((Array.isArray(s.twitch) ? s.twitch : (LTN_SHOWS0.find((x) => x.id === s.id) || {}).twitch || []).map(ltnTwLogin).filter(Boolean))].slice(0, 3) });
     }
     const g = (s) => (s.group === "NCMC" ? 1 : 0);
     list.sort((a, b) => g(a) - g(b)); // LTN first, then Nerd Culture Ministry Collective, each in the order the admin gave
@@ -511,7 +491,7 @@ function ltnStart() { // called once the lineup is known
   const lists = ltnFeedListPoll();
   lists.finally(ltnBackgroundNews); // the server's copy first: the web version has no other source for the news
   ltnFeedLivePoll().finally(ltnLivePoll); // the feed first, so that only what it does not know is looked up
-  setTimeout(ltnWarm, 20000);
+  addEventListener("online", () => { ltnFeedLivePoll(); ltnFeedListPoll().finally(ltnBackgroundNews); ltnRemotePoll(); }); // back from offline: do not wait for the timers
   ltnPollTimers.push(setInterval(ltnFeedLivePoll, LTN_FEED.liveMs), setInterval(ltnFeedListPoll, LTN_FEED.listMs));
   ltnPollTimers.push(setInterval(ltnLivePoll, LTN.livePollMs), setInterval(ltnPollTuned, 75000), setInterval(ltnRemotePoll, LTN.remoteMs), setInterval(ltnBackgroundNews, LTN.refreshMs));
 }
@@ -525,67 +505,38 @@ function ltnNow(ch) {
     const tl = ltnTwFor(ch);
     if (tl) { const w = ltnTwMap[tl]; return { t: "\u25CF LIVE: " + (w.title || "on Twitch"), n: w.game || "twitch.tv/" + tl }; }
     if (live) return { t: "● LIVE: " + (ltnLiveMap[ch.ytid].title || ch.name), n: "" };
-    const sch = ch.ytid && ch.yt.sched && ltnSchedNow(ch.ytid);
+    const sch = ch.ytid && ch.yt.sched && !ltnPlainOn(ch) && ltnSchedNow(ch.ytid);
     if (sch && sch.order.length) { const a = schedAt(sch, Date.now() / 1000); return { t: a.it.brk ? "Short break" : a.it.title || ch.name, n: "Up next: " + (a.next.title || "") }; }
     const cur = channels[tuned] === ch ? ytNowTitle() : "";
     return { t: cur || (ch.ytid ? ch.name : "LTN Daily Audio Bible"), n: ch.ytid ? "Always on" : "Played through in order" };
   }
   return { t: "LTN News", n: "" };
 }
-const ltnAsked = new Set();
-function ltnEnsure(c) { // load a channel's schedule for the guide (once; a failed load is retried after a minute)
-  if (!c || !c.ytid || ltnAsked.has(c.ytid)) return;
-  ltnAsked.add(c.ytid);
-  ltnGetSchedule(c).then((sch) => {
-    if (!sch) return setTimeout(() => ltnAsked.delete(c.ytid), 60000);
-    if (sch.feed) ltnAsked.delete(c.ytid); // if the feed runs out, this PC's own list is still to be asked for
-    if (mode !== "guide") return;
-    renderGuide();
-    const sel = channels[gCh]; // the selected channel may be this one, or the Twitch channel showing it
-    if (sel && (sel === c || (sel.kind === "twitch" && ltnMirror() === c))) ltnPreview(sel);
-  }).catch(() => setTimeout(() => ltnAsked.delete(c.ytid), 60000));
-}
+// How long the video of a plain playlist has left, as the moment it ends (0 = the player has not said).
+const ytPlainEnd = () => (ytInfo.duration > 20 && ytInfo.currentTime != null ? Date.now() / 1000 + Math.max(0, ytInfo.duration - ytInfo.currentTime) : 0);
 function ltnPrograms(ch, from, to) {
   const l = ltnNow(ch), live = isLive(ch);
   // what is on in the slots: the channel's own schedule, or for LTN PLAYS GAMES while not live, the LTN Plays Games schedule
   const src = ch.kind === "twitch" && !live ? ltnMirror() : ch;
   if (!live && src && src.kind === "yt" && src.yt && src.yt.sched && src.ytid) {
     const sched = ltnSchedNow(src.ytid);
-    if (sched && sched.order.length) {
-      const slots = (sch, from, to) => {
-        if (sch.feed) return sch.order.flatMap((it, i) => { // real times, no loop
-          if (it.brk) return []; // a break is drawn as the end of the programme before it
-          const brk = sch.order[i + 1] && sch.order[i + 1].brk ? sch.order[i + 1] : null;
-          const nx = sch.order[i + (brk ? 2 : 1)], e = it.start + it.len + (brk ? brk.len : 0);
-          if (e <= from || it.start >= to) return [];
-          return [{ s: it.start, e, t: it.title || src.name, sub: "", sched: true, next: { t: (nx && nx.title) || src.name, s: e, e: e + (nx ? nx.len : 0) } }];
-        });
-        const T = sch.later ? sch.later.from / 1000 : Infinity;
-        if (from >= T) return slots(sch.later.sched, from, to);
-        const n = sch.order.length, out = [], a = schedAt(sch, from), end = Math.min(to, T);
-        let start = from - a.offset, i = a.index;
-        for (let guard = 0; start < end && guard < 500; guard++, i++) {
-          const it = sch.order[i % n], nx = sch.order[(i + 1) % n];
-          out.push({ s: start, e: Math.min(start + it.len, T), t: it.title || src.name, sub: "", sched: true, next: { t: nx.title || src.name, s: start + it.len, e: start + it.len + nx.len } });
-          start += it.len;
-        }
-        if (to <= T) return out;
-        const tail = slots(sch.later.sched, T, to); // from the moment of the change on, the new lineup
-        if (tail.length) tail[0].s = Math.max(tail[0].s, T); // its first programme is drawn from the switch, not from before it
-        return out.concat(tail);
-      };
-      // the schedule in force may hand over to another: the feed's from the end of the programme that is on, or this PC's own when the feed runs out
-      const now = Date.now() / 1000, shared = sched.feed ? null : ltnFeedSched(src.ytid, now);
-      let change = 0, after = null;
-      if (sched.feed) { change = sched.end; after = ltnLists[src.ytid] && ltnLists[src.ytid].sched; }
-      else if (shared) { const a = schedAt(sched, now); change = a.start + a.it.len; after = shared; }
-      if (!change || to <= change) return slots(sched, from, to);
-      const head = from < change ? slots(sched, from, change) : [];
+    const plain = ltnPlainOn(src), wait = plain ? ytPlainEnd() : 0; // on the plain playlist: the schedule takes over when this video ends
+    if (sched && (!plain || wait)) {
+      const slots = (sch, from, to) => sch.order.flatMap((it, i) => { // real times, no loop
+        if (it.brk) return []; // a break is drawn as the end of the programme before it
+        const brk = sch.order[i + 1] && sch.order[i + 1].brk ? sch.order[i + 1] : null;
+        const nx = sch.order[i + (brk ? 2 : 1)], e = it.start + it.len + (brk ? brk.len : 0);
+        if (e <= from || it.start >= to) return [];
+        return [{ s: it.start, e, t: it.title || src.name, sub: "", sched: true, next: { t: (nx && nx.title) || src.name, s: e, e: e + (nx ? nx.len : 0) } }];
+      });
+      // what is in force may hand over: the plain video to the schedule, or a schedule that runs out to a newer one (or to the plain playlist)
+      const change = wait || sched.end, after = wait ? sched : ltnFeedSched(src.ytid, sched.end);
+      if (to <= change) return wait ? [{ s: from, e: to, t: l.t, sub: l.n }] : slots(sched, from, to);
+      const head = from >= change ? [] : wait ? [{ s: from, e: change, t: l.t, sub: l.n }] : slots(sched, from, change);
       const tail = after ? slots(after, Math.max(from, change), to) : [{ s: change, e: to, t: src.name, sub: "" }];
       if (tail.length) tail[0].s = Math.max(tail[0].s, change);
       return head.concat(tail);
     }
-    ltnEnsure(src); // not loaded yet: ask for it, and show the single block until it arrives
   }
   return [{ s: from, e: to, t: l.t, sub: l.n, live }];
 }
@@ -598,13 +549,11 @@ function ltnNowVideo(ch) {
   if (ch.ytid) {
     const lv = ltnLiveMap[ch.ytid];
     if (lv && lv.live) return { id: lv.vid, live: true };
-    const sch = ltnSchedNow(ch.ytid);
-    if (sch && sch.order.length) return { id: schedAt(sch, Date.now() / 1000).it.id }; // what the clock says is on
-    ltnEnsure(ch); // not known yet: load it, and the preview refreshes when it arrives
-    return null;
+    const sch = !ltnPlainOn(ch) && ltnSchedNow(ch.ytid);
+    if (sch) return { id: schedAt(sch, Date.now() / 1000).it.id }; // what the clock says is on
   }
-  const cur = channels[tuned] === ch && ytInfo.videoData && ytInfo.videoData.video_id; // the Daily Audio Bible: what it is playing now, else its first video
-  return { id: cur || LTN.bible.first };
+  const cur = (channels[tuned] === ch || ltnPlainOn(ch)) && ytInfo.videoData && ytInfo.videoData.video_id; // a plain playlist: what it is playing now
+  return cur ? { id: cur } : ch.ytid ? null : { id: LTN.bible.first };
 }
 const ytThumbs = (id) => ["maxresdefault", "sddefault", "hqdefault", "mqdefault"].map((q) => "https://i.ytimg.com/vi/" + id + "/" + q + ".jpg"); // sharpest first; not every video has every size
 function ltnPreview(ch) { // the guide's preview box: the thumbnail of what is on the channel right now
@@ -686,7 +635,7 @@ function ltnPages() {
   }
   // our Spotify playlists, five across
   if (d && d.spotify && d.spotify.length && !hid("spotify")) for (let i = 0; i < d.spotify.length; i += 15) pages.push(() => ["SPOTIFY PLAYLISTS", `<div class="lspot">${d.spotify.slice(i, i + 15).map((s) => `<div class="sp"><img src="${esc(s.img)}"><div class="spt">${esc(s.t)}</div></div>`).join("")}</div>`]);
-  return pages.length ? pages : [() => ["LTN NEWS", `<div class="lmsg">Getting the latest...</div>`]];
+  return pages.length ? pages : [() => ["LTN NEWS", `<div class="lmsg">${d ? "No news to show just now. It will appear here when it can be fetched." : "Getting the latest..."}</div>`]];
 }
 // a picture that will not load: try the next address in data-c, else leave the space empty
 document.querySelector("#ltnbody").addEventListener("error", (e) => {
@@ -720,129 +669,23 @@ async function playLtn(ch, gen) {
 }
 
 /* ---------- the shared schedule: every show channel is always on, shuffled, and the same for everyone ---------- */
-// The channel's newest 100 videos (with their lengths) are put in a fixed pseudo-random order that depends only on the channel and the video ids,
-// then played back to back on a loop that starts at a fixed moment. What is on, and how far in, is therefore a function of the clock alone:
-// anyone tuning in at the same time sees the same thing, in the shuffled order, with no server involved.
-// That is the fallback. When the shared feed (feed.js) covers the channel, its published timeline is used instead: real start times, no loop.
-const SCHED_ANCHOR = 1767225600; // 1 Jan 2026 00:00 UTC: where the loop starts
-const SCHED_EPOCH = 6 * 3600;    // everyone refreshes the video list at the same UTC moments (00:00, 06:00, 12:00, 18:00)
-const ltnLists = {}, ltnListLoading = {};
-let ytSched = null, ytSchedCtx = null, ytSchedActive = false, ytCtl = null, ytLoadAt = 0, ytBad = new Set();
-let ytUntil = 0, ytPending = false; // when the programme on screen ends; this PC's list is being loaded to take over
+// The server publishes each channel's timeline with real start times (feed.js), so what is on is a function of the clock alone.
+// A channel with no usable timeline plays its plain uploads playlist instead (ytLegacy).
+let ytSched = null, ytSchedActive = false, ytCtl = null, ytLoadAt = 0, ytBad = new Set();
+let ytUntil = 0, ytPending = false; // when the programme on screen ends; the feed is being asked for what comes after
+let ytPlain = null; // the channel whose plain playlist is in the player
+const ltnPlainOn = (ch) => !!(ytPlain && ch.ytid && ytPlain.ytid === ch.ytid); // by channel, not object: the lineup can be rebuilt
 const ltnSchedOn = (ch) => !!(ch && ch.kind === "yt" && ch.yt && ch.yt.sched && ytSchedActive);
-function ltnHash(str) { // 32-bit FNV-1a with a finishing mix
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
-  return h >>> 0;
-}
-// the first 100 videos of a playlist page: [{id, len (seconds), title}]
-async function ltnFetchList(listId) {
-  const toSec = (t) => t.split(":").reduce((a, x) => a * 60 + +x, 0);
-  let lastErr;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      const html = await feed("ytPlaylist", listId);
-      const m = /var ytInitialData = (\{.*?\});<\/script>/s.exec(html);
-      if (!m) throw new Error("no list data");
-      const out = [];
-      (function walk(o) {
-        if (!o || typeof o !== "object") return;
-        const l = o.lockupViewModel;
-        if (l && l.contentType === "LOCKUP_CONTENT_TYPE_VIDEO" && l.contentId) {
-          const badges = [];
-          (function w(x) { if (!x || typeof x !== "object") return; if (x.thumbnailBadgeViewModel) badges.push(x.thumbnailBadgeViewModel.text); for (const k in x) w(x[k]); })(l);
-          const t = badges.find((b) => /^\d+(:\d+)+$/.test(b || ""));
-          const title = (l.metadata && l.metadata.lockupMetadataViewModel && l.metadata.lockupMetadataViewModel.title && l.metadata.lockupMetadataViewModel.title.content) || "";
-          let age = 0; // "10h ago", "3 days ago": roughly when it went up
-          (function w(x) { if (!x || typeof x !== "object" || age) return; if (typeof x.content === "string") { const a = /^(\d+)\s*(second|minute|hour|day|week|month|year|mo|[smhdwy])\w*\s+ago$/i.exec(x.content.trim()); if (a) { const u = a[2].toLowerCase(); age = +a[1] * ({ s: 1e3, second: 1e3, m: 6e4, minute: 6e4, h: 36e5, hour: 36e5, d: 864e5, day: 864e5, w: 6048e5, week: 6048e5, mo: 2592e6, month: 2592e6, y: 31536e6, year: 31536e6 }[u] || 864e5); } } for (const k in x) w(x[k]); })(l.metadata);
-          if (t) out.push({ id: l.contentId, len: toSec(t), title, age });
-        }
-        for (const k in o) walk(o[k]);
-      })(JSON.parse(m[1]));
-      if (!out.length) throw new Error("empty list");
-      return out;
-    } catch (e) { lastErr = e; await new Promise((res) => setTimeout(res, 1500)); }
-  }
-  throw lastErr;
-}
-function ltnBuildSchedule(items, seed) {
-  // sorted by a hash of (channel, video): adding or removing one video only inserts or removes it; everything else keeps its place
-  const order = items.map((it) => ({ ...it, k: ltnHash(seed + ":" + it.id) })).sort((a, b) => a.k - b.k || (a.id < b.id ? -1 : 1));
-  let acc = 0;
-  for (const it of order) { it.start = acc; acc += it.len; }
-  return { order, total: acc, items, seed };
-}
 function schedAt(sch, nowSec) { // what is on at this moment: {it, offset, index, next, start}
-  if (sch.feed) {
-    let lo = 0, hi = sch.order.length - 1;
-    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (sch.order[mid].start <= nowSec) lo = mid; else hi = mid - 1; }
-    const it = sch.order[lo];
-    return { it, offset: nowSec - it.start, index: lo, next: sch.order[lo + 1] || { title: "", len: 0 }, start: it.start };
-  }
-  if (sch.later && nowSec * 1000 >= sch.later.from) sch = sch.later.sched; // a scheduled change of the lineup takes over at its time
-  const pos = (((nowSec - SCHED_ANCHOR) % sch.total) + sch.total) % sch.total;
   let lo = 0, hi = sch.order.length - 1;
-  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (sch.order[mid].start <= pos) lo = mid; else hi = mid - 1; }
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (sch.order[mid].start <= nowSec) lo = mid; else hi = mid - 1; }
   const it = sch.order[lo];
-  return { it, offset: pos - it.start, index: lo, next: sch.order[(lo + 1) % sch.order.length], start: nowSec - (pos - it.start) };
+  return { it, offset: nowSec - it.start, index: lo, next: sch.order[lo + 1] || { title: "", len: 0 }, start: it.start };
 }
-async function ltnVerifyList(ch, items) {
-  let doc;
-  try { doc = await ltnXml("ytFeed", ch.yt.list); } catch { return; } // cannot check right now: accept
-  const entries = [...doc.getElementsByTagName("entry")];
-  if (!entries.length) return;
-  if (entries.some((e) => { const c = ltnTag(e, "yt:channelId"); return c && c !== ch.ytid; })) throw new Error("this list belongs to another channel");
-  const ids = new Set(items.map((x) => x.id));
-  if (!entries.some((e) => ids.has(ltnTag(e, "yt:videoId")))) throw new Error("this list does not match the channel's own feed");
-}
-// What a channel plays is built from its own list plus its extra playlists. If the extra playlists are changed, the change is given a time ("listsFrom"): until then
-// the old lineup keeps running, so nothing about what is on (or what comes next) is reshuffled the moment an update arrives. Everyone switches at that same moment.
+// The channel's timeline, asking the server first if there is none. null = play the plain playlist.
 async function ltnGetSchedule(ch) {
-  if (ltnFeedSched(ch.ytid)) return ltnSchedNow(ch.ytid); // the feed has it: this PC does not need to read the lists
-  if (!PLATFORM.ownLists) { await ltnFeedFetch("schedule"); return ltnSchedNow(ch.ytid); } // the browser version has only the feed (null = the plain playlist)
-  const ep = Math.floor(Date.now() / 1000 / SCHED_EPOCH), id = ch.ytid;
-  const cur = (ch.yt && ch.yt.extra) || [], prev = ch.yt && ch.yt.extraPrev, from = (ch.yt && ch.yt.extraFrom) || 0;
-  const pending = !!(prev && from > Date.now()); // a change is scheduled but not in force yet
-  const need = [...new Set([...(pending ? prev : []), ...cur])];
-  const key = ch.yt.list + "|" + need.join(","); // a saved copy is only good for exactly this set of playlists
-  const have = ltnLists[id];
-  if (have && have.epoch === ep) return have.sched;
-  if (ltnListLoading[id]) return ltnListLoading[id];
-  ltnListLoading[id] = (async () => {
-    try {
-      let data = null;
-      // a saved copy is only trusted if it was saved for exactly this channel and these playlists, and it is checked again like a fresh list
-      try { const c = JSON.parse(localStorage.getItem("ltn-list-" + id) || "null"); if (c && c.v === 2 && c.epoch === ep && c.id === id && c.list === key && c.primary && c.primary.length) data = { primary: c.primary, ext: c.ext || {} }; } catch { /* no saved copy */ }
-      if (data) { try { await ltnVerifyList(ch, data.primary); } catch { data = null; try { localStorage.removeItem("ltn-list-" + id); } catch { /* ignore */ } } } // a bad saved copy is thrown away
-      if (!data) {
-        const primary = await ltnFetchList(ch.yt.list);
-        await ltnVerifyList(ch, primary); // the channel's own list must really be that channel's (the extra playlists are added on purpose, after this check)
-        const ext = {};
-        for (const l of need) { try { ext[l] = await ltnFetchList(l); } catch { /* left out until the next refresh */ } }
-        data = { primary, ext };
-        try { localStorage.setItem("ltn-list-" + id, JSON.stringify({ v: 2, epoch: ep, id, list: key, primary, ext })); } catch { /* storage full or blocked */ }
-      }
-      const merge = (ids) => { // the channel's own videos first, then each extra playlist's; each video once
-        const seen = new Set(), out = [];
-        for (const list of [data.primary, ...ids.map((l) => data.ext[l] || [])]) for (const it of list) if (!seen.has(it.id)) { seen.add(it.id); out.push(it); }
-        return out.filter((x) => !ytBad.has(x.id));
-      };
-      const sched = ltnBuildSchedule(merge(pending ? prev : cur), id);
-      if (pending) sched.later = { from, sched: ltnBuildSchedule(merge(cur), id) };
-      ltnLists[id] = { epoch: ep, sched };
-      return sched;
-    } catch { return have ? have.sched : null; } // keep the last list if refreshing fails
-    finally { delete ltnListLoading[id]; }
-  })();
-  return ltnListLoading[id];
-}
-async function ltnWarm() { // load every channel's list in the background (one at a time) so the guide can name what is on
-  if (!PLATFORM.ownLists) return;
-  for (const c of [...channels.filter((x) => x.kind === "yt" && x.yt && x.yt.sched), ...(ltnPlaysCh ? [ltnPlaysCh] : [])]) {
-    try { await ltnGetSchedule(c); if (mode === "guide") renderGuide(); } catch { /* next one */ }
-    await new Promise((r) => setTimeout(r, 3500));
-  }
+  if (!ltnSchedNow(ch.ytid)) await ltnFeedFetch("schedule");
+  return ltnSchedNow(ch.ytid);
 }
 
 /* ---------- YouTube channels and the Daily Bible: YouTube's embedded player ---------- */
@@ -898,18 +741,18 @@ function playYt(ch, gen, owner) { // owner: the channel being watched, when it i
   loadingOn(false);
   ytInfo = {}; ytPos = 0; ytWant = -1; ytVidAtCmd = ""; ytJumpVid = ""; ytRecent = []; ytSteady = 0; ytCorrected = 0;
   ltnTunedLive = isLive(ch); ltnTunedSig = ltnSig(owner || ch);
-  clearInterval(ytCtl); ytCtl = null; ytSched = null; ytSchedActive = false; ytPending = false;
+  clearInterval(ytCtl); ytCtl = null; ytSched = null; ytSchedActive = false; ytPending = false; ytPlain = null;
   delete ltnHeld[ch.ytid]; // tuning is a moment at which a channel may change schedules
   { const tl = ltnTwFor(ch); if (tl) return ltnTwitchShow(tl, gen); } // a Twitch channel of this channel is live: show that stream
   if (ltnTunedLive) { const lv = ltnLiveMap[ch.ytid]; return ytShow(ytEmbed(lv && lv.vid ? lv.vid : "live_stream?channel=" + ch.ytid), gen); } // the live video itself; the channel-live address is only the fallback (YouTube often refuses it)
-  if (ch.yt.sched) { // the shared shuffled schedule; if the list cannot be loaded, fall back to the plain playlist
+  if (ch.yt.sched) { // the shared shuffled schedule; if there is none, the plain playlist
     loadingOn(true);
     ltnGetSchedule(ch).then((sch) => {
       if (gen !== tuneGen) return;
       loadingOn(false);
       sch = ltnSchedNow(ch.ytid) || sch;
       if (!sch || !sch.order.length) return ytLegacy(ch, gen);
-      ytSched = sch; ytSchedCtx = ch; ytSchedActive = true;
+      ytSched = sch; ytSchedActive = true;
       const a = schedAt(sch, Date.now() / 1000), w = ytWanted(a);
       ytUntil = a.start + a.it.len;
       ytLoadAt = Date.now();
@@ -921,25 +764,32 @@ function playYt(ch, gen, owner) { // owner: the channel being watched, when it i
   }
   ytLegacy(ch, gen);
 }
-function ytLegacy(ch, gen) { // the plain playlist (the Daily Bible, or a show whose list could not be loaded)
-  ytShow(ytEmbed(ch.yt.first ? ch.yt.first + "?list=" + ch.yt.list : "videoseries?list=" + ch.yt.list), gen);
+function ytLegacy(ch, gen) { // the plain playlist: the Daily Bible, or a show with no usable schedule (its uploads list, which has no Shorts)
+  brkHide();
+  clearInterval(ytCtl);
+  ytSched = null; ytSchedActive = false; ytPlain = ch; ytPos = 0; ytWant = -1;
+  const src = ytEmbed(ch.yt.first ? ch.yt.first + "?list=" + ch.yt.list : "videoseries?list=" + ch.yt.list);
+  const load = () => { ytLoadAt = Date.now(); ytPos = 0; ytShow(src, gen); };
+  load();
+  ytCtl = setInterval(() => { // a player that never reported (no connection, say) is loaded again, or replaced by the schedule if that has arrived
+    if (gen !== tuneGen || ytPlain !== ch || ytInfo.currentTime != null || Date.now() - ytLoadAt <= 20000) return;
+    if (ch.yt.sched && ltnSchedNow(ch.ytid)) return tune(tuned, false);
+    load();
+  }, 1000);
 }
 // What the coming-up bar (upnext.js) needs: only when the player is really on the scheduled programme, so it never counts down to the wrong thing.
 function ltnComingUp() {
   if (!ytSched || !ytSchedActive) return null;
   const now = Date.now() / 1000;
-  if (ytSched.feed && now >= ytSched.end) return null;
+  if (now >= ytSched.end) return null;
   const a = schedAt(ytSched, now);
   if ((ytInfo.videoData && ytInfo.videoData.video_id) !== ytWanted(a).id) return null;
-  // if the feed takes over when this programme ends, what is next is the feed's
-  const end = a.start + a.it.len, shared = ytSched.feed ? null : ltnFeedSched(ytSchedCtx && ytSchedCtx.ytid, end);
-  const title = shared ? schedAt(shared, end).it.title : a.next.title;
-  return { airing: a.it.id + "@" + Math.round(now - a.offset), title: title || "", left: a.it.len - a.offset, len: a.it.len, brk: !!a.next.brk }; // brk: a break comes first
+  return { airing: a.it.id + "@" + Math.round(now - a.offset), title: a.next.title || "", left: a.it.len - a.offset, len: a.it.len, brk: !!a.next.brk }; // brk: a break comes first
 }
 // What the player should be showing in this slot. A feed video that will not play on this PC is covered by the next one that will, from the start of the
 // slot, so the timeline does not move and everyone who has the same trouble sees the same thing.
 function ytWanted(a) {
-  if (ytSched.feed && ytBad.has(a.it.id)) {
+  if (ytBad.has(a.it.id)) {
     const n = ytSched.order.length;
     for (let k = 1; k < n; k++) {
       const it = ytSched.order[(a.index + k) % n];
@@ -948,17 +798,17 @@ function ytWanted(a) {
   }
   return { id: a.it.id, offset: a.offset, len: a.it.len };
 }
-// The programme has ended: the only moment at which the player may move between the feed's schedule and this PC's. False = wait, a list is being loaded.
+// The programme has ended: the only moment at which the player may move to another schedule. False = wait, the feed is being asked.
 function ytNextProgramme(ch, gen) {
   const next = ltnSchedNow(ch.ytid);
-  if (next && next.order.length && (ytSched.feed || next.feed)) ytSched = next;
-  else if (ytSched.feed) { // the feed has run out (or been withdrawn) and this PC has no list yet
+  if (next) ytSched = next;
+  else { // the feed has run out (or been withdrawn)
     ytPending = true;
     ltnGetSchedule(ch).then((sch) => {
       if (gen !== tuneGen) return;
       ytPending = false;
-      if (sch && sch.order.length) { ytSched = sch; ytUntil = 0; return; }
-      ytSched = null; ytSchedActive = false; ytLegacy(ch, gen);
+      if (sch) { ytSched = sch; ytUntil = 0; return; }
+      ytLegacy(ch, gen);
     });
     return false;
   }
@@ -986,7 +836,7 @@ function ytTick(ch, gen) {
     return;
   }
   // the feed fills time by showing a video again (as further slots): the same video in a new slot, or one the player has finished, has to start over
-  if (ytSched.feed && (turned || ytInfo.playerState === 0) && Math.abs(ytInfo.currentTime - w.offset) > 5) { if (since > 3500) load(); return; }
+  if ((turned || ytInfo.playerState === 0) && Math.abs(ytInfo.currentTime - w.offset) > 5) { if (since > 3500) load(); return; }
   if (PLATFORM.reloadStuck && (ytInfo.playerState === -1 || ytInfo.playerState === 5) && since > 15000) { load(); return; } // stuck before playing
   // Drifted? A seek is a visible jump, so: only when well out, while the programme itself has been playing for a while (not buffering, and not an
   // advert, which has another length than the programme), and once per programme (a PC that cannot keep up would otherwise jump again and again).
@@ -995,18 +845,10 @@ function ytTick(ch, gen) {
   const started = Math.round(Date.now() / 1000 - w.offset); // this airing of this programme
   if (ytSteady >= 5 && since > 30000 && started !== ytCorrected && Math.abs(ytInfo.currentTime - w.offset) > 30) { ytCorrected = started; ytLoadAt = Date.now(); ytCmd("seekTo", [w.offset, true]); }
 }
-// a video that cannot be played (removed, or embedding switched off): leave it out of the schedule
+// a video that cannot be played (removed, or embedding switched off): the timeline stays as published, and ytWanted() covers the slot
 function ytOnError() {
   const cur = ytInfo.videoData && ytInfo.videoData.video_id;
-  if (!ytSchedActive || !ytSched || !cur) return;
-  ytBad.add(cur);
-  if (ytSched.feed) return; // the timeline stays as published: ytWanted() covers the slot
-  const rest = ytSched.items.filter((x) => !ytBad.has(x.id));
-  if (!rest.length) return;
-  const later = ytSched.later;
-  ytSched = ltnBuildSchedule(rest, ytSched.seed);
-  if (later) { const r2 = later.sched.items.filter((x) => !ytBad.has(x.id)); if (r2.length) ytSched.later = { from: later.from, sched: ltnBuildSchedule(r2, later.sched.seed) }; }
-  if (ytSchedCtx && ltnLists[ytSchedCtx.ytid]) { ltnLists[ytSchedCtx.ytid].sched = ytSched; delete ltnHeld[ytSchedCtx.ytid]; }
+  if (ytSchedActive && ytSched && cur) ytBad.add(cur);
 }
 // a show channel is "already on": pick the programme from the wall clock so everyone sees the same thing, and join part-way in
 const ytHash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -1052,7 +894,7 @@ addEventListener("message", (e) => {
     if (d.info.videoData) {
       ytInfo.videoData = { ...(ytInfo.videoData || {}), ...d.info.videoData };
       const vid = d.info.videoData.video_id;
-      if (vid && vid !== ytLastVid) { ytLastVid = vid; setTimeout(ytNoCaptions, 600); setTimeout(ytNoCaptions, 2500); ytSkipIfShort(vid); }
+      if (vid && vid !== ytLastVid) { ytLastVid = vid; setTimeout(ytNoCaptions, 600); setTimeout(ytNoCaptions, 2500); }
     }
     ytPosition();
     ytAdvance();
@@ -1061,8 +903,10 @@ addEventListener("message", (e) => {
 function ytAdvance() {
   const ch = ltnPlayCh();
   if (!ch || ch.kind !== "yt" || ltnTunedLive || ltnSchedOn(ch)) return;
-  if (ch.yt.wall && ytPos !== 2) return; // still joining part-way through
   const d = ytInfo.duration, t = ytInfo.currentTime, pl = ytInfo.playlist, vid = ytInfo.videoData && ytInfo.videoData.video_id, cur = ytInfo.playlistIndex;
+  // the feed is back: join its schedule as this video ends, not in the middle of it
+  if (ltnPlainOn(ch) && ch.yt.sched && d > 20 && t != null && d - t <= 2.5 && ltnSchedNow(ch.ytid)) return tune(tuned, false);
+  if (ch.yt.wall && ytPos !== 2) return; // still joining part-way through
   if (!(d > 20) || t == null || !Array.isArray(pl) || pl.length < 2 || !vid || cur == null || ytJumpVid === vid) return;
   if (!ytRecent.includes(vid)) ytRecent.push(vid);
   if (d - t > 2.5) return;
@@ -1070,31 +914,14 @@ function ytAdvance() {
   if (ytRecent.length > Math.min(8, pl.length - 1)) ytRecent.shift();
   ytGo(cur, pl, !!ch.yt.random);
 }
-// Play the next video: the next one down the list (back to the top at the end), or a random one for the shuffled channel. Shorts are passed over.
-async function ytGo(cur, pl, random) {
-  const tried = new Set([cur]);
-  for (let k = 0; k < 15; k++) {
-    let i;
-    if (random) {
-      i = -1;
-      for (let n = 0; n < 20; n++) { const c = Math.floor(Math.random() * pl.length); if (!tried.has(c) && !ytRecent.includes(pl[c])) { i = c; break; } }
-      if (i < 0) { do { i = Math.floor(Math.random() * pl.length); } while (tried.has(i) && tried.size < pl.length); }
-    } else i = (cur + 1 + k) % pl.length;
-    if (tried.has(i)) continue;
-    tried.add(i);
-    if (await ytIsShort(pl[i])) continue;
-    return ytCmd("playVideoAt", [i]);
+// Play the next video: the next one down the list (back to the top at the end), or for the shuffled channel a random one not seen lately.
+function ytGo(cur, pl, random) {
+  let next = (cur + 1) % pl.length;
+  if (random) {
+    const fresh = pl.map((v, i) => i).filter((i) => i !== cur && !ytRecent.includes(pl[i]));
+    if (fresh.length) next = fresh[Math.floor(Math.random() * fresh.length)];
   }
-  ytCmd("playVideoAt", [(cur + 1) % pl.length]); // everything we looked at was a Short: just carry on
-}
-// a video that starts and turns out to be a Short (the playlist moved on by itself, or the clock picked it): skip it at once
-async function ytSkipIfShort(vid) {
-  const ch = ltnPlayCh();
-  if (!ch || ch.kind !== "yt" || ltnTunedLive || (ltnSchedOn(ch) && ytSched && ytSched.feed)) return; // the server leaves Shorts out of the feed
-  if (!(await ytIsShort(vid))) return;
-  if (!ytInfo.videoData || ytInfo.videoData.video_id !== vid) return; // already moved on
-  const pl = ytInfo.playlist, cur = ytInfo.playlistIndex;
-  if (Array.isArray(pl) && pl.length > 1 && cur != null) ytGo(cur, pl, !!ch.yt.random);
+  ytCmd("playVideoAt", [next]);
 }
 /* ---------- Twitch: the live stream, or the trailer while offline ---------- */
 function ltnTwFrame(login) { // the browser page loads none of Twitch's script: just its player page, in a frame, with its own controls
@@ -1207,7 +1034,7 @@ async function playTwitch(ch, gen) {
 
 function ltnStop() {
   brkHide();
-  clearInterval(ytCtl); ytCtl = null; ytSched = null; ytSchedActive = false;
+  clearInterval(ytCtl); ytCtl = null; ytSched = null; ytSchedActive = false; ytPlain = null;
   ltnNextShow(false);
   clearInterval(ltnPageTimer); clearInterval(ltnRefreshTimer); clearInterval(ytListenTimer);
   ltnPageTimer = ltnRefreshTimer = ytListenTimer = null;

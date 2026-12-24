@@ -33,7 +33,7 @@ function ltnCleanSchedule(d) {
       order.push({ id: s[0], len: s[1], brk: s[2] === 1, start: at, title: Object.hasOwn(titles, s[0]) ? ltnStr(titles[s[0]], 200) : "" });
       at += s[1];
     }
-    if (order.length === slots.length) channels.set(id, { feed: true, order, begin, end: at });
+    if (order.length === slots.length) channels.set(id, { order, begin, end: at });
   }
   return { channels };
 }
@@ -96,16 +96,16 @@ const ltnFeedSched = (id, now = Date.now() / 1000) => { // the feed's timeline f
   const s = ltnDocs.schedule && ltnDocs.schedule.channels.get(id);
   return s && now >= s.begin && now < s.end ? s : null;
 };
-/** The schedule in force on a channel: the feed's if it covers now, else this PC's own. A programme that has started stays on the schedule it started on. */
+/** The schedule in force on a channel, or null (then it plays its plain playlist). A programme that has started stays on the schedule it started on. */
 function ltnSchedNow(id) {
   const now = Date.now() / 1000, held = ltnHeld[id];
   if (held && now < held.until) return held.sched;
   delete ltnHeld[id];
-  return ltnFeedSched(id, now) || (ltnLists[id] && ltnLists[id].sched) || null;
+  return ltnFeedSched(id, now);
 }
 /** A new (or no) feed schedule: what is on now is held to the end of its programme. */
 function ltnAdoptSchedule(doc) {
-  const now = Date.now() / 1000, ids = new Set([...Object.keys(ltnLists), ...(ltnDocs.schedule ? ltnDocs.schedule.channels.keys() : [])]);
+  const now = Date.now() / 1000, ids = new Set([...Object.keys(ltnHeld), ...(ltnDocs.schedule ? ltnDocs.schedule.channels.keys() : [])]);
   for (const id of ids) {
     const sched = ltnSchedNow(id);
     if (!sched || !sched.order.length) continue;
@@ -156,7 +156,11 @@ function ltnFeedRestore() { // the copies saved on this PC, checked again like f
     } catch { /* no usable copy */ }
   }
 }
-async function ltnFeedFetch(name) {
+const ltnAsking = {}; // name -> the request on its way, so that one document is not asked for twice at once
+function ltnFeedFetch(name) {
+  return (ltnAsking[name] ||= ltnFeedAsk(name).finally(() => { delete ltnAsking[name]; }));
+}
+async function ltnFeedAsk(name) {
   if (ltnGoneAt[name] && Date.now() - ltnGoneAt[name] < LTN_FEED.goneMs) return;
   let res;
   try { res = await feed("shared", name); } catch { return; } // cannot be reached: the copy we have stays in use while it is still good
