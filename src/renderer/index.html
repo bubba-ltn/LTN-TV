@@ -22,7 +22,7 @@
 /* ---------- base ---------- */
 * { box-sizing: border-box; }
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #05020f; color: #fff; user-select: none; font-family: "Roboto Condensed", "Arial Narrow", Arial, sans-serif; }
-body:not(.web) { background: #000; } /* what shows around and behind the players */
+body:not(.web) { background: #000 url(bg.webp) center / cover no-repeat; } /* the pattern shows around and behind everything */
 body.idle, body.idle * { cursor: none; }
 [hidden] { display: none !important; }
 button, input { font: inherit; color: inherit; }
@@ -34,6 +34,10 @@ button { border: 0; border-radius: 0; background: none; cursor: pointer; }
 /* ---------- LTN NEWS (content drawn by ltn.js) ---------- */
 #ltn { display: none; flex-direction: column; padding: 4vh 5vw; background: linear-gradient(rgba(8, 3, 26, .72), rgba(8, 3, 26, .72)), url(bg.webp) center / cover, var(--bg); font-weight: 700; text-shadow: 2px 2px 0 #000; }
 #ltn.on { display: flex; }
+/* the darkened screens over the pattern fade on and off at the same rate (the guide's way off is #guide.out) */
+#ltn { opacity: 0; transition: opacity .5s ease-out, display .5s allow-discrete; }
+#ltn.on { opacity: 1; }
+@starting-style { #ltn.on { opacity: 0; } }
 #ltnhead { display: flex; justify-content: space-between; gap: 2vw; padding-bottom: 1vh; font-size: 4vh; color: var(--yellow); border-bottom: 4px solid; border-image: var(--across) 1; }
 #ltnnote { display: none; border-radius: var(--r-l); margin-top: 1vh; padding: 1vh 1.6vw; text-align: center; font-size: 2.8vh; color: var(--ink); text-shadow: none; background: linear-gradient(90deg, rgba(255, 43, 176, .35), rgba(53, 200, 255, .35)); border: 2px solid var(--cyan); }
 #ltnnote.on { display: block; }
@@ -75,7 +79,6 @@ button { border: 0; border-radius: 0; background: none; cursor: pointer; }
 
 /* ---------- players: nothing is ever drawn over them; the layout makes room ---------- */
 #yt, #tw { display: none; top: var(--player-top, 0px); bottom: var(--player-bottom, 0px); left: var(--player-side, 0px); right: var(--player-side, 0px); background: #000; }
-body:not(.web).hasplayer:not(.dock) { background: #000 url(bg.webp) center / cover no-repeat; } /* shows wherever the picture is not */
 #yt.on, #tw.on { display: block; }
 /* smaller than the whole screen, a player has rounded corners (stage.js sets "dock" and "inset", and eases the corners along with the size).
    The box itself is clipped: still nothing is laid over the picture. */
@@ -168,12 +171,17 @@ body.pc #banner, body.pc #upnext, body.dock #banner, body.dock #upnext, body.doc
 @keyframes playerin { from { opacity: 0; } }
 body.guideout #yt, body.guideout #tw { z-index: 1; }
 body.guideout.fresh #yt { animation: playerin .5s ease-out; }
-body.gmode #ltn { visibility: hidden; } /* the guide shows no news page behind it */
+body.gmode #ltn { visibility: hidden; transition: visibility 0s .5s; } /* the guide shows no news page behind it, once it has faded in over it */
+#guide.on { animation: guidein .5s ease-out; }
+body:not(.web) #yt, body:not(.web) #tw { transition: opacity .5s ease-out; } /* the player's black box eases on over the pattern too */
+@starting-style { body:not(.web) #yt.on, body:not(.web) #tw.on { opacity: 0; } }
+@keyframes guidein { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #ltn { transition: none; } body.gmode #ltn { transition: none; } #guide.on { animation: none; } body:not(.web) #yt, body:not(.web) #tw { transition: none; } }
 #guide { gap: 1.2vh; padding: 3.5vh 3vw 2.5vh; background: linear-gradient(rgba(8, 3, 26, .5), rgba(8, 3, 26, .32) 40%, rgba(8, 3, 26, .34) 80%, rgba(8, 3, 26, .58)), url(bg.webp) center / cover, var(--bg); } /* light enough that the pattern shows through the glass */
 #ginfo { flex: none; height: 34vh; display: flex; gap: 3vw; }
 #gtext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .9vh; text-shadow: 0 .3vh .8vh rgba(0, 0, 0, .7); }
 #gtext > * { margin: 0; }
-#gtitle { flex: none; font-size: 5.6vh; font-weight: 900; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 2vh rgba(255, 43, 176, .6); }
+#gtitle { flex: none; font-size: 5.6vh; font-weight: 900; line-height: 1.35; margin-block: -.8vh; /* room for descenders inside the clipped line */ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 2vh rgba(255, 43, 176, .6); }
 #gprog { display: flex; align-items: center; gap: 1vw; font-size: 2.2vh; font-weight: 700; color: var(--yellow); }
 #gbar { width: 14vw; height: .7vh; border-radius: var(--r-pill); overflow: hidden; background: rgba(255, 255, 255, .22); }
 #gbar i { display: block; height: 100%; width: 0; background: var(--across); }
