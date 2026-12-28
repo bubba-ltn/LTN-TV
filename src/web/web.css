@@ -102,3 +102,34 @@ body.web #brk { pointer-events: auto; } /* it has no player under it, and may ne
 body.web.tight :is(#nextlive, #msg, #digits, #banner, #upnext) { visibility: hidden; }
 /* iOS only sends a tap on the bare page as a click where the pointer says it can be clicked */
 @media (hover: none) { body.web { cursor: pointer; } }
+
+/* a finger: the TV's buttons along the bottom. The player is kept above them (stage.js), never under */
+#touchbar { display: none; }
+@media (pointer: coarse) {
+  body.web { --bar: 72px; }
+  body.web #touchbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; position: fixed; z-index: 60; left: 0; right: 0; bottom: 0; height: var(--bar); padding: 6px 8px 8px; background: rgba(10, 5, 34, .92); pointer-events: auto; }
+  body.web #touchbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 56px; padding: 0; border: 1px solid rgba(255, 255, 255, .28); border-radius: 12px; background: rgba(255, 255, 255, .1); color: #fff; font: 700 12px/1.2 system-ui, sans-serif; white-space: nowrap; }
+  body.web #touchbar button:active { background: rgba(255, 255, 255, .28); }
+  body.web #touchbar button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  body.web #touchbar button.off { border-color: var(--cyan); color: var(--cyan); }
+  body.web:has(:is(#guide, #settings, #eps, #quit, #upd).on) #touchbar, body.web.pc #touchbar, body.web.tight #touchbar { display: none; }
+  body.web #banner, body.web #upnext, body.web #pchint { bottom: calc(var(--bar) + 8px); }
+  body.web #bhint { display: none; } /* a key to press */
+  body.web #ltn, body.web #brk { padding-bottom: calc(var(--bar) + 12px); }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  body.web #gbtns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } /* four equal buttons, not three and one */
+  body.web #gbtns [hidden] { display: none; }
+}
+/* a phone on its side: a lower bar and a one-line banner, so the player keeps the 200 YouTube asks for */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 420px) {
+  body.web { --bar: 56px; }
+  body.web #touchbar { padding: 4px 8px; }
+  body.web #touchbar button { min-height: 48px; flex-direction: row; gap: 6px; }
+  body.web #banner { flex-wrap: nowrap; gap: 12px; padding: 2px 12px; white-space: nowrap; }
+  body.web #bnum { font-size: 24px; }
+  body.web #bmain { min-width: 0; overflow: hidden; }
+  body.web #bnext { display: none; }
+}
+/* the start screen's wordmark fits a narrow screen */
+body.web #start .logo { height: auto; max-height: 34vh; width: auto; max-width: 86vw; object-fit: contain; }

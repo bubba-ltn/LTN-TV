@@ -37,6 +37,15 @@ const meta = (title) => `<meta name="viewport" content="width=device-width, init
 <title>${title}</title>`;
 
 // What a browser needs that the app does not: a way to these by touch, as there may be no keyboard.
+const ICON = (d) => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const key = (id, label, d) => `<button type="button" id="${id}">${ICON(d)}<span>${label}</span></button>`;
+const TOUCHBAR = `<nav id="touchbar" aria-label="TV controls">
+  ${key("tdown", "CH down", '<path d="m5 9 7 7 7-7"/>')}
+  ${key("tup", "CH up", '<path d="m5 15 7-7 7 7"/>')}
+  ${key("tguide", "Guide", '<path d="M4 6h16M4 12h16M4 18h16"/>')}
+  ${key("tmute", "Mute", '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>')}
+  ${key("tplayer", "Controls", '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>')}
+</nav>`;
 const BUTTONS = `  <button type="button" id="wpc">Player Controls (P)</button>
         <button type="button" id="wsettings">Settings (S)</button>
         <button type="button" id="wclose">Close Guide (G)</button>
@@ -47,7 +56,7 @@ function playerPage(api) {
   h = swap(h, "<title>LTN TV</title>", meta("LTN TV"));
   h = h.replace(/<meta http-equiv="Content-Security-Policy" content="[^"]*">/, () => `<meta http-equiv="Content-Security-Policy" content="${csp(api)}">`);
   h = swap(h, "</style>", '</style>\n<link rel="stylesheet" href="web.css">');
-  h = swap(h, "<body>", '<body class="web">');
+  h = swap(h, "<body>", '<body class="web">\n' + TOUCHBAR);
   h = swap(h, '<button type="button" id="glive" hidden>Back to Live (L)</button>\n      </div>', '<button type="button" id="glive" hidden>Back to Live (L)</button>\n      ' + BUTTONS);
   h = swap(h, 'allow="autoplay; encrypted-media"', 'allow="autoplay; encrypted-media; fullscreen" title="YouTube player" tabindex="-1" inert');
   h = swap(h, '<div class="go">LOADING THE GUIDE...</div>', '<button type="button" class="go">LOADING THE GUIDE...</button>\n  <p>Tap to start with sound.</p>');
