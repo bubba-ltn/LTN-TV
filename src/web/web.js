@@ -61,6 +61,16 @@ function webWithdraw() { // forget the agreement and everything this page saved;
   el("tmute").onclick = () => { toggleMute(); muteLabel(); };
   setInterval(muteLabel, 1000);
 
+  // Full screen, offered only where a page can have it: not on an iPhone, and not from the home screen, which has no bars to hide.
+  const onHome = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  el("tfull").hidden = !document.fullscreenEnabled || onHome;
+  el("tfull").onclick = () => fullscreen();
+  document.addEventListener("fullscreenchange", () => {
+    const full = !!document.fullscreenElement;
+    el("tfull").querySelector("span").textContent = full ? "Exit" : "Full";
+    el("tfull").setAttribute("aria-label", full ? "Exit full screen" : "Full screen");
+  });
+
   // With a finger there are no keys to name: the buttons drop their "(G)", and the two hints say what to tap.
   const touch = matchMedia("(pointer: coarse)").matches;
   if (touch) {
