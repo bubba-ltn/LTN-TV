@@ -440,6 +440,7 @@ function guideInfo(now) {
   $("#gmeta").textContent = meta.filter(Boolean).join("  •  ");
   $("#gdesc").textContent = description || "";
   $("#geps").hidden = !ltnSource(channel);
+  $("#glive").hidden = !ltnOffLive();
   $("#gtags").textContent = [isFav(channel.id) ? "★ FAVORITE" : "", channel.cat].filter(Boolean).join("  •  ");
 }
 
@@ -732,7 +733,11 @@ function retune() {
   tune(tuned, false);
   if (back) ltnPlayDemand(back, back.at);
 }
-function backToLive() { if (ytDemand) tune(tuned); }
+function backToLive() {
+  if (!ltnOffLive()) return;
+  closeGuide();
+  tune(tuned);
+}
 /** The menu's rows, in order: {l, v, run}. */
 function episodeRows() {
   const found = ltnEpisodes(channels[tuned]);
@@ -740,7 +745,7 @@ function episodeRows() {
   const play = (video) => () => { closeEpisodes(); ltnPlayDemand(video); banner(); };
   const day = (ms) => (ms ? new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" }).toUpperCase() : "");
   const rows = [];
-  if (ytDemand) rows.push({ l: "BACK TO LIVE (L)", v: "", run: () => { closeEpisodes(); backToLive(); } });
+  if (ltnOffLive()) rows.push({ l: "BACK TO LIVE (L)", v: "", run: () => { closeEpisodes(); backToLive(); } });
   if (found.current) rows.push({ l: "START OVER (R): " + found.current.title, v: "ON NOW", run: play(found.current) });
   for (const video of found.list) rows.push({ l: video.title, v: day(video.when), run: play(video), group: found.heading });
   return rows;
@@ -898,7 +903,9 @@ function back() { // Backspace, and the first half of Esc
 }
 function mainKey(key) {
   const guide = mode === "guide";
-  if (/^[0-9]$/.test(key)) typeDigit(key);
+  // a guide button reached with Tab is pressed by Enter or space, not the highlighted programme
+  if (guide && (key === "Enter" || key === " ") && document.activeElement?.parentElement?.id === "gbtns") document.activeElement.click();
+  else if (/^[0-9]$/.test(key)) typeDigit(key);
   else switch (key) {
     case "ArrowUp": if (guide) guideRows(-1, true); else surf(1); break;
     case "ArrowDown": if (guide) guideRows(1, true); else surf(-1); break;
@@ -973,6 +980,7 @@ $("#pchint").onclick = () => setPlayerControls(false);
 $("#sclose").onclick = closeSettings;
 $("#eclose").onclick = closeEpisodes;
 $("#geps").onclick = () => fromGuide(openEpisodes);
+$("#glive").onclick = () => backToLive();
 $("#erows").addEventListener?.("wheel", (e) => e.preventDefault(), { passive: false });
 // the wheel moves the highlight (below); left to scroll the list as well, it would run ahead and leave the highlight out of sight
 $("#srows").addEventListener?.("wheel", (e) => e.preventDefault(), { passive: false });

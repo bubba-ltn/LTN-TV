@@ -79,7 +79,7 @@ const LTN = {
     ["3V9EZa4920yOQw0zMvv3qw","Christian Love Mix"],
     ["5WGKrW7Htpd8b6CDzkVcQM","Christian Sorrow Mix"],
   ] },
-  longPlayId: "UCltnLongPlay00000000000", // not a YouTube channel: the feed's timeline of LTN Plays Games videos over 90 minutes (the server's LONG_PLAY)
+  longPlayId: "UCltnLongPlay00000000000", // not a YouTube channel: the feed's timeline of LTN Plays Games videos over 2 hours (the server's LONG_PLAY)
   playsId: "UC8eB_7RaI0sKhVbo8abjhEw", // the LTN Plays channel (@LTNPlaysGames / @LoveThyNerd): LTN TWITCH shows what it is playing while we are not live
   // The stream schedule, weekly, in this time zone. day: 0 = Sunday ... 6 = Saturday. Twitch only gives its schedule to apps with a key, so it is kept here.
   schedule: { tz: "America/Chicago", slots: [
@@ -1023,6 +1023,16 @@ function ltnEpisodes(ch) {
   const news = ltnFeedNews();
   const list = (news ? news.videos : []).filter((v) => v.cid === src.ytid).sort((x, y) => y.at - x.at).map((v) => ({ id: v.id, title: v.t, when: v.at }));
   return { current, heading: "RECENT EPISODES", list };
+}
+/** Is what is playing behind (or ahead of) the live timing: on demand, or paused or wound back on a scheduled channel. */
+function ltnOffLive() {
+  if (ytDemand) return true;
+  if (!ytSched || !ytSchedActive || brkOn || ytInfo.currentTime == null) return false;
+  const now = Date.now() / 1000;
+  if (now >= ytSched.end) return false;
+  const w = ytWanted(schedAt(ytSched, now));
+  // only while the programme itself is in the player: an advert has another length
+  return (ytInfo.videoData && ytInfo.videoData.video_id) === w.id && Math.abs(ytInfo.duration - w.len) <= 3 && Math.abs(ytInfo.currentTime - w.offset) > 30;
 }
 function ltnPlayDemand(video, at = 0) {
   const gen = ++tuneGen;
