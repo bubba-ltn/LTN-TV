@@ -36,34 +36,11 @@ const meta = (title) => `<meta name="viewport" content="width=device-width, init
 <link rel="icon" href="icon.png">
 <title>${title}</title>`;
 
-const CHROME = `</div>
-  <section id="webinfo" aria-label="Now playing"><div role="status"><button type="button" id="wpcnote" hidden>Player controls are on: you can use the video now. To leave, press here, the Controls on button, P or Esc.</button></div><p id="wpchint" hidden>To skip an ad, or to start a video that will not play, turn on Player controls.</p><p id="webchannel"></p><h1 id="webtitle"></h1><p id="webnext"></p><p id="webstatus" role="status"></p></section>
-  <div class="bar">
-    <button type="button" id="wprev">Previous</button>
-    <button type="button" id="wnext">Next</button>
-    <button type="button" id="wmute">Mute</button>
-    <button type="button" id="wcc" aria-pressed="false">Captions off</button>
-    <button type="button" id="wfull">Full screen</button>
-    <button type="button" id="wpc" aria-pressed="false" hidden>Player controls</button>
-    <button type="button" id="wfav" aria-pressed="false">Favorite</button>
-    <button type="button" id="wfavonly">Favorites only</button>
-    <button type="button" id="wpause" hidden>Pause news</button>
-    <button type="button" id="wover" hidden>Start over</button>
-    <button type="button" id="weps" aria-expanded="false" aria-controls="wepslist" hidden>Episodes on Demand</button>
-  </div>
-  <div id="wepslist" role="group" aria-label="Episodes" hidden></div>
-  <nav id="weblist" aria-label="Channels"></nav>
-  <footer>
-    <a href="${SITE}/terms/" target="_blank" rel="noopener noreferrer">Terms of Service</a>
-    <a href="${API}/privacy" target="_blank" rel="noopener noreferrer">Privacy notice</a>
-    <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a>
-    <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>
-    <a href="${SITE}/advertise/">Advertise with us</a>
-    <a href="${SITE}/join/">Join LTN TV</a>
-    <button type="button" id="wwithdraw">Withdraw my agreement</button>
-  </footer>
-</main>
-`;
+// What a browser needs that the app does not: a way to these by touch, as there may be no keyboard.
+const BUTTONS = `  <button type="button" id="wpc">Player Controls (P)</button>
+        <button type="button" id="wsettings">Settings (S)</button>
+        <button type="button" id="wclose">Close Guide (G)</button>
+      </div>`;
 
 function playerPage(api) {
   let h = read("renderer", "index.html");
@@ -71,13 +48,12 @@ function playerPage(api) {
   h = h.replace(/<meta http-equiv="Content-Security-Policy" content="[^"]*">/, () => `<meta http-equiv="Content-Security-Policy" content="${csp(api)}">`);
   h = swap(h, "</style>", '</style>\n<link rel="stylesheet" href="web.css">');
   h = swap(h, "<body>", '<body class="web">');
-  h = swap(h, '<div class="layer" id="ltn">', '<main>\n<div id="screen">\n<div class="layer" id="ltn">');
-  h = swap(h, '<div class="layer" id="guide">', CHROME + '<div class="layer" id="guide">');
+  h = swap(h, '<button type="button" id="glive" hidden>Back to Live (L)</button>\n      </div>', '<button type="button" id="glive" hidden>Back to Live (L)</button>\n      ' + BUTTONS);
   h = swap(h, 'allow="autoplay; encrypted-media"', 'allow="autoplay; encrypted-media; fullscreen" title="YouTube player" tabindex="-1" inert');
   h = swap(h, '<div class="go">LOADING THE GUIDE...</div>', '<button type="button" class="go">LOADING THE GUIDE...</button>\n  <p>Tap to start with sound.</p>');
   const from = h.indexOf('<script src="platform.js">'), to = h.lastIndexOf("</script>") + "</script>".length;
   if (from < 0) throw new Error("web build: scripts not found");
-  const scripts = ["config.js", "platform.js", "feed.js", "ltn.js", "breaks.js", "player.js", "web.js"].map((s) => `<script src="${s}"></script>`).join("\n");
+  const scripts = ["config.js", "platform.js", "feed.js", "ltn.js", "breaks.js", "player.js", "upnext.js", "stage.js", "web.js"].map((s) => `<script src="${s}"></script>`).join("\n");
   return h.slice(0, from) + scripts + h.slice(to);
 }
 
@@ -104,7 +80,7 @@ function build({ out = path.join(ROOT, "web-dist", "watch"), api = API } = {}) {
     ".htaccess": read("web", "htaccess").replace("__CSP__", () => csp(api)),
   };
   for (const f of ["platform.js", "agree.js", "web.js", "web.css"]) files[f] = read("web", f);
-  for (const f of ["feed.js", "ltn.js", "breaks.js", "player.js"]) files[f] = read("renderer", f);
+  for (const f of ["feed.js", "ltn.js", "breaks.js", "player.js", "upnext.js", "stage.js"]) files[f] = read("renderer", f);
   // The host tells browsers to keep scripts and pages for months, except the front page of a folder (index.html).
   // So every file it leads to is named with the version of this build.
   const hash = require("crypto").createHash("sha256");
@@ -119,6 +95,7 @@ function build({ out = path.join(ROOT, "web-dist", "watch"), api = API } = {}) {
   fs.copyFileSync(path.join(SRC, "renderer", "bg.webp"), path.join(out, "bg.webp"));
   fs.copyFileSync(path.join(SRC, "renderer", "bible.svg"), path.join(out, "bible.svg"));
   fs.copyFileSync(path.join(SRC, "renderer", "news.svg"), path.join(out, "news.svg"));
+  fs.copyFileSync(path.join(SRC, "renderer", "longplay.svg"), path.join(out, "longplay.svg"));
   return out;
 }
 

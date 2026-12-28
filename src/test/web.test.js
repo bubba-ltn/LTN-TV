@@ -18,6 +18,7 @@ test("every file a page loads is in the folder, and every script parses", () => 
       if (/\.(js|css)/.test(ref)) assert.match(ref, /\?v=[0-9a-f]{10}$/, page + " must name the version: " + ref); // the host caches these for a year
     }
   }
+  for (const f of fs.readdirSync(path.join(__dirname, "..", "renderer")).filter((f) => f.endsWith(".svg"))) assert.ok(fs.existsSync(path.join(out, f)), "channel icon " + f);
   for (const f of fs.readdirSync(out).filter((f) => f.endsWith(".js"))) new vm.Script(read(f), { filename: f });
 });
 
@@ -29,21 +30,21 @@ test("the agreement page loads nothing from anyone else", () => {
   assert.doesNotMatch(read("agree.js"), /fetch|XMLHttpRequest/);
 });
 
-test("the player page has no app-only files, and a policy that allows only our server and the two players", () => {
+test("the player page runs the app's own screens, and a policy that allows only our server and the two players", () => {
   const h = read("tv.html");
-  assert.doesNotMatch(h, /<script src="[^"]*(hls\.min|stage\.js|upnext\.js|node_modules)/);
+  assert.doesNotMatch(h, /<script src="[^"]*(hls\.min|node_modules)/);
+  for (const f of ["player.js", "upnext.js", "stage.js", "web.js"]) assert.match(h, new RegExp('<script src="' + f.replace(".", "\\.") + "\\?v="), f);
   assert.match(h, /script-src 'self';/);
   assert.match(h, /connect-src https:\/\/ltn-tv-admin\.ltn-tv-admin\.workers\.dev;/);
   assert.doesNotMatch(h, /content="[^"]*\*/);
-  assert.equal(h.split('id="screen"').length, 2);
-  for (const id of ["wprev", "wnext", "wmute", "wcc", "wfull", "weblist", "wwithdraw"]) assert.ok(h.includes('id="' + id + '"'), id);
+  for (const id of ["guide", "banner", "settings", "eps", "upnext", "wpc", "wsettings", "wclose"]) assert.ok(h.includes('id="' + id + '"'), id);
 });
 
 test("the browser page starts with its player locked, and offers player controls", () => {
   const h = read("tv.html"), css = read("web.css");
   assert.match(h, /<iframe id="ytf"[^>]* tabindex="-1" inert>/);
-  assert.match(h, /<button type="button" id="wpc" aria-pressed="false" hidden>Player controls<\/button>/);
-  assert.ok(h.indexOf('id="wpcnote"') > h.indexOf('id="webinfo"') && h.indexOf('id="webinfo"') > h.indexOf('id="brk"'), "the note is below the screen, not over it");
+  assert.match(h, /<div id="pchint"[ >]/); // the way back out of player controls, under the player (stage.js makes room)
+  assert.match(read("web.js"), /setAttribute\("inert"|toggleAttribute\("inert"/);
   assert.doesNotMatch(css, /#(ytf|yt|tw)\b[^{}]*\{[^}]*pointer-events: auto/, "web.css must not unlock a player");
   assert.match(h, /body\.pc #ytf, body\.pc #twp iframe \{ pointer-events: auto; \}/);
 });
@@ -56,7 +57,7 @@ function platform({ agreed, width = 390, respond } = {}) {
     LTN_WEB: { api: "https://api.test", terms: 1 }, AbortSignal, JSON, Error, Object, encodeURIComponent,
     location: { hostname: "tv.lovethynerd.com", origin: "https://tv.lovethynerd.com", replace: (u) => moved.push(u) },
     localStorage: { getItem: () => (agreed ? '{"v":1}' : null) },
-    document: { documentElement: { clientWidth: width }, getElementById: () => box, createElement: () => ({ append() {} }) },
+    document: { documentElement: { clientWidth: width, clientHeight: 800 }, getElementById: () => box, createElement: () => ({ append() {} }) },
     window: {}, addEventListener: (type, fn) => { on[type] = fn; },
     fetch: async (url) => { asked.push(url); const r = respond(url); return { status: r.status || 200, ok: (r.status || 200) < 300, text: async () => r.body }; },
   });
