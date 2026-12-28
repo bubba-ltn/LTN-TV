@@ -10,8 +10,9 @@
   let epsShown = false, epsSig = "", epsFor = "";
   function renderEpisodes() {
     const found = ltnEpisodes(channels[tuned]), over = el("wover"), more = el("weps"), box = el("wepslist");
-    over.hidden = !ytDemand && !found?.current;
-    put(over, ytDemand ? "Back to live" : "Start over");
+    const behind = ltnOffLive();
+    over.hidden = !behind && !found?.current;
+    put(over, behind ? "Back to Live" : "Start over");
     more.hidden = !found;
     if (channels[tuned].id !== epsFor) { epsFor = channels[tuned].id; epsShown = false; } // the list closes on a change of channel
     const open = epsShown && !!found;
@@ -42,7 +43,7 @@
     render();
   }
   function overOrLive() {
-    if (ytDemand) backToLive(); else startOver();
+    if (ltnOffLive()) backToLive(); else startOver();
     render();
   }
 

@@ -189,8 +189,14 @@ body:not(.web) #yt, body:not(.web) #tw { transition: opacity .5s ease-out; } /* 
 #gbar i { display: block; height: 100%; width: 0; background: var(--across); }
 #gmeta { font-size: 2.6vh; font-weight: 700; color: #e4d9ff; }
 #gdesc { font-size: 2.6vh; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-#geps { align-self: flex-start; min-height: 36px; font-size: 2vh; text-shadow: none; }
-#geps[hidden] { display: none; }
+/* liquid glass, like the guide's rows: the backdrop frosts through, and the one under the pointer or focus turns white */
+#gbtns { display: flex; gap: 1vw; padding: .4vh 0; }
+#gbtns button { min-height: 44px; padding: 0 1.6vw; border: 1px solid var(--hair); border-radius: var(--r-pill); background: rgba(255, 255, 255, .14); -webkit-backdrop-filter: saturate(180%) blur(14px); backdrop-filter: saturate(180%) blur(14px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 .6vh 2vh rgba(8, 3, 26, .3); color: #fff; font: inherit; font-size: 2.2vh; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; text-shadow: 0 1px 3px rgba(8, 3, 26, .55); cursor: pointer; transition: var(--sel-move), transform .15s ease; }
+#gbtns button:hover, #gbtns button:focus-visible { background: var(--white-sel); color: var(--sel-ink); text-shadow: none; }
+#gbtns button:active { transform: scale(.97); }
+#gbtns button[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { #gbtns button { transition: none; } #gbtns button:active { transform: none; } }
+@media (prefers-reduced-transparency: reduce) { #gbtns button { background: #2a1258; -webkit-backdrop-filter: none; backdrop-filter: none; } }
 #erows .srow { grid-template-columns: minmax(0, 1fr) auto; gap: 1.4vw; }
 #erows .sl { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #ehelp { text-align: center; font-size: 2.2vh; font-weight: 700; color: var(--lav); }
@@ -251,7 +257,7 @@ body:not(.web) #yt, body:not(.web) #tw { transition: opacity .5s ease-out; } /* 
 #shead, #ehead { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 1vh; border-bottom: 4px solid; border-image: var(--across) 1; }
 #shead h2, #ehead h2 { margin: 0; font-size: 4.4vh; font-weight: 900; color: var(--yellow); }
 #sver { margin-left: auto; padding-right: 1.4vw; font-size: 2.2vh; font-weight: 900; color: var(--orange); }
-#sclose, #eclose, #geps { min-height: 44px; padding: 0 1.4vw; border: 2px solid var(--cyan); border-radius: var(--r-m); background: none; color: #fff; font: inherit; font-size: 2.2vh; font-weight: 900; cursor: pointer; }
+#sclose, #eclose { min-height: 44px; padding: 0 1.4vw; border: 2px solid var(--cyan); border-radius: var(--r-m); background: none; color: #fff; font: inherit; font-size: 2.2vh; font-weight: 900; cursor: pointer; }
 .shdr { flex: none; margin: 1.2vh 0 0; font-size: 2vh; font-weight: 900; letter-spacing: .08em; color: var(--cyan); }
 #srows, #erows { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .8vh; overflow-x: hidden; overflow-y: auto; scrollbar-color: var(--cyan) transparent; scrollbar-width: thin; }
 .srow { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; width: 100%; height: 5.4vh; padding: 0 1.4vw; border-radius: var(--r-m); transition: var(--sel-move); background: rgba(60, 22, 110, .72); font-size: 2.6vh; font-weight: 700; text-align: left; }
@@ -347,7 +353,10 @@ body.dock #digits, body.dock #msg { right: calc(var(--dock-w) + 4vw); }
       <div id="gmeta"></div>
       <div id="gdesc"></div>
       <div id="gtags"></div>
-      <button type="button" id="geps" hidden>START OVER AND EPISODES (E)</button>
+      <div id="gbtns">
+        <button type="button" id="geps" hidden>Episodes on Demand (E)</button>
+        <button type="button" id="glive" hidden>Back to Live (L)</button>
+      </div>
     </div>
     <div id="gprev"><img id="gprevimg" alt=""><div id="gprevmsg"></div></div>
   </div>
