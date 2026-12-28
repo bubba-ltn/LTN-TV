@@ -258,7 +258,8 @@ function defaultControls() {
 }
 
 /* ---------- guide ---------- */
-const SPAN = 7200, HALF_HOUR = 1800;
+const HALF_HOUR = 1800;
+let SPAN = 7200; // one hour on a narrow screen (a phone, in the browser version)
 let gTime = 0, gEdge = 0, gTop = 0; // selected moment, left edge of the grid (both in seconds), first row drawn
 const nowSeconds = () => Date.now() / 1000;
 function halfHourBefore(seconds) {
@@ -399,6 +400,7 @@ function guideRow(index, now) {
     block.tabIndex = -1;
     block.dataset.key = channel.id + "@" + p.s;
     block.classList.toggle("sel", selected);
+    block.classList.toggle("sliver", width < SPAN / 40);
     block.classList.toggle("live", p.s <= now && now < p.e);
     block.classList.toggle("cont", before);
     block.classList.toggle("onair", !!p.live);
@@ -446,6 +448,8 @@ function guideInfo(now) {
 
 function renderGuide() {
   if (mode !== "guide" || !channels.length) return;
+  const phone = PLATFORM.web && matchMedia("(max-width: 700px) and (orientation: portrait)").matches; // web.css
+  SPAN = phone ? 3600 : 7200;
   const now = nowSeconds();
   gTime = Math.max(gTime, now);
   gEdge = Math.max(gEdge, halfHourBefore(now));
@@ -453,25 +457,27 @@ function renderGuide() {
   if (!list.includes(gCh)) gCh = list.find((i) => i > gCh) ?? list[0];
 
   $("#gclock").textContent = new Date(now * 1000).toLocaleDateString([], { weekday: "short", month: "numeric", day: "numeric" }).toUpperCase();
-  $("#gticks").replaceChildren(...[0, 1, 2, 3].map((n) => {
+  $("#gticks").replaceChildren(...Array.from({ length: SPAN / HALF_HOUR }, (_, n) => {
     const tick = make("span", "", timeLabel(gEdge + n * HALF_HOUR));
-    tick.style.left = n * 25 + "%";
+    tick.style.left = ((n * HALF_HOUR) / SPAN) * 100 + "%";
     return tick;
   }));
 
+  $("#gprev").hidden = gCh === tuned && playerUp(); // the real player is docked there instead
+  guideInfo(now); // written first: the rows are counted in the room it leaves
   const rows = $("#grows"), gap = 0; // rows touch: each section is one surface
-  const fit = Math.max(3, Math.floor((rows.clientHeight + gap) / (innerHeight * 0.084 + gap)));
+  const fit = Math.max(PLATFORM.web ? 1 : 3, Math.floor((rows.clientHeight + gap) / ((phone ? 56 : PLATFORM.web && innerHeight <= 500 ? 48 : innerHeight * 0.084) + gap)));
   const highlight = list.indexOf(gCh), group = list.findIndex((i) => channels[i].grp === "NCMC");
   const firstRow = (count) => Math.max(0, Math.min(Math.max(Math.min(gTop, highlight), highlight - count + 1), list.length - count));
   let count = fit;
   gTop = firstRow(count);
-  if (group >= gTop && group < gTop + count) { // the group heading takes a row's room
+  if (fit > 1 && group >= gTop && group < gTop + count) { // the group heading takes a row's room
     count = fit - 1;
     gTop = firstRow(count);
   }
   const drawn = [];
   for (let at = gTop; at < Math.min(gTop + count, list.length); at++) {
-    if (at === group) drawn.push(make("div", "ghead", "NERD CULTURE MINISTRY COLLECTIVE"));
+    if (at === group && fit > 1) drawn.push(make("div", "ghead", "NERD CULTURE MINISTRY COLLECTIVE"));
     const row = guideRow(list[at], now);
     if (at === list.length - 1 || at + 1 === group) row.classList.add("last"); // last of its section
     drawn.push(row);
@@ -485,8 +491,6 @@ function renderGuide() {
     }
   }
   redraw(rows, drawn);
-  guideInfo(now);
-  $("#gprev").hidden = gCh === tuned && playerUp(); // the real player is docked there instead
 }
 
 /* moving the highlight */
@@ -500,7 +504,7 @@ function guideRows(by, wrap) {
 function showMoment() {
   const half = halfHourBefore(gTime);
   if (gTime < gEdge) gEdge = half;
-  else if (gTime >= gEdge + SPAN) gEdge = half - 3 * HALF_HOUR;
+  else if (gTime >= gEdge + SPAN) gEdge = half - SPAN + HALF_HOUR;
   renderGuide();
   requestPreview();
 }
@@ -627,9 +631,27 @@ function settingRows() {
       { l: "YOUTUBE TERMS OF SERVICE", v: "OPENS BROWSER", link: true, tog: () => appOnly("openLegal", () => bridge.openLegal("youtube")) },
     ],
   };
+  if (PLATFORM.web) webSettings(groups);
   return Object.entries(groups).flatMap(([group, rows]) => rows.map((row) => ({ ...row, group })));
 }
 
+/** A browser tab has no tray, updates, accounts or Spotify; it has its own links, and the agreement can be withdrawn. */
+function webSettings(groups) {
+  const open = (l, url) => ({ l, v: "OPENS NEW TAB", link: true, tog: () => window.open(url, "_blank", "noopener,noreferrer") });
+  groups.WATCHING[0].tog = () => nudgeVolume(S.volume >= 1 ? -1 : 0.1); // a tap: louder, then round to silent
+  delete groups.ACCOUNTS;
+  delete groups["LTN NEWS"];
+  if (document.fullscreenEnabled) groups["APP AND WINDOW"] = [{ l: "FULL SCREEN (F)", v: onOff(!!document.fullscreenElement), tog: () => fullscreen() }];
+  else delete groups["APP AND WINDOW"]; // an iPhone
+  groups["LOVE THY NERD"] = [open("ADVERTISE WITH US", LTN_SITE + "/advertise/"), open("JOIN LTN TV", LTN_SITE + "/join/")];
+  groups["ABOUT AND LEGAL"] = [
+    open("PRIVACY NOTICE", LTN_WEB.api + "/privacy"),
+    open("LTN TV TERMS OF SERVICE", LTN_SITE + "/terms/"),
+    open("YOUTUBE TERMS OF SERVICE", "https://www.youtube.com/t/terms"),
+    open("GOOGLE PRIVACY POLICY", "https://policies.google.com/privacy"),
+    { l: "WITHDRAW MY AGREEMENT", v: "STOPS PLAYING", tog: () => webWithdraw() },
+  ];
+}
 /** dir 0 is Enter or a click; -1 and 1 are Left and Right, which only change a value. */
 function settingAct(dir) {
   const row = settingRows()[sSel];
@@ -652,6 +674,7 @@ function editBox() {
       box.oninput = () => { box.value = box.value.replace(/\D/g, ""); };
     }
     box.onclick = (e) => e.stopPropagation();
+    if (PLATFORM.web) box.onchange = () => { if (sEdit?.box === box) endEdit(true); }; // a phone's number pad has no Enter
     sEdit.box = box;
     queueMicrotask(() => { box.focus(); box.select(); });
   }
@@ -813,6 +836,7 @@ function fromGuide(what) {
 /* ---------- close question ---------- */
 let quitAsked = false;
 function askQuit() {
+  if (PLATFORM.web) return;
   setPlayerControls(false);
   hideBanner();
   quitAsked = true;
@@ -825,6 +849,7 @@ function dismissQuit() {
   defaultControls();
 }
 function quitNow() {
+  if (PLATFORM.web) return;
   if (bridge.quit) bridge.quit();
   else window.close();
 }
@@ -939,6 +964,7 @@ function mainKey(key) {
   return true;
 }
 addEventListener("keydown", (e) => {
+  if (PLATFORM.web && (e.ctrlKey || e.metaKey || e.altKey)) return;
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   let handled = true;
   if (update) updateKey(key);
@@ -954,22 +980,20 @@ addEventListener("keydown", (e) => {
 document.addEventListener("click", (e) => {
   if (update || quitAsked) return;
   if (!started) return begin();
-  if (PLATFORM.web || settingsOpen || epsOpen || mode !== "tv") return;
-  if (e.target.closest("#pchint, #upnext")) return;
+  if (settingsOpen || epsOpen || mode !== "tv") return;
+  if (e.target.closest("#pchint, #upnext, a, #start")) return;
   if (e.target.closest("#ltnpause")) return ltnTogglePause();
   openGuide();
 }, true);
-if (!PLATFORM.web) {
-  document.addEventListener("dblclick", (e) => { if (started && !e.target.closest("#upnext")) fullscreen(); });
-  addEventListener("wheel", (e) => {
-    if (!started || update || quitAsked || !e.deltaY) return;
-    const down = e.deltaY > 0;
-    if (settingsOpen) { if (!sEdit) moveSetting(down ? 1 : -1, false); }
-    else if (epsOpen) moveEpisode(down ? 1 : -1, false);
-    else if (mode === "guide") guideRows(down ? 1 : -1, true);
-    else surf(down ? -1 : 1);
-  }, { passive: true });
-}
+document.addEventListener("dblclick", (e) => { if (started && !e.target.closest("#upnext")) fullscreen(); });
+addEventListener("wheel", (e) => {
+  if (!started || update || quitAsked || !e.deltaY) return;
+  const down = e.deltaY > 0;
+  if (settingsOpen) { if (!sEdit) moveSetting(down ? 1 : -1, false); }
+  else if (epsOpen) moveEpisode(down ? 1 : -1, false);
+  else if (mode === "guide") guideRows(down ? 1 : -1, true);
+  else surf(down ? -1 : 1);
+}, { passive: true });
 let idleTimer = null;
 addEventListener("mousemove", () => {
   document.body.classList.remove("idle");
@@ -1010,7 +1034,7 @@ if (bridge.onUpdate) {
 /* ---------- start-up ---------- */
 /** How to get around, said once, on the News screen: never over a video. The web page has its buttons on show and needs none. */
 function firstRunTip() {
-  if (PLATFORM.web || channels[tuned]?.kind !== "ltn") return;
+  if (channels[tuned]?.kind !== "ltn") return;
   try {
     if (localStorage.getItem("ltn-tip")) return;
     localStorage.setItem("ltn-tip", "1");

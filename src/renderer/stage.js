@@ -61,9 +61,15 @@
     const msgTop = player && !dock && shown(note) ? Math.ceil(note.getBoundingClientRect().bottom) + "px" : "";
     if (msg.style.top !== msgTop) msg.style.top = msgTop; // the message goes under the note, not across it
     let top = 0, bottom = 0;
+    document.body.classList.remove("tight");
     if (player && !dock) {
       for (const id of TOP) if (shown(el(id))) top = Math.max(top, Math.ceil(el(id).getBoundingClientRect().bottom) + GAP);
       for (const id of BOTTOM) if (shown(el(id))) bottom = Math.max(bottom, Math.ceil(innerHeight - el(id).getBoundingClientRect().top) + GAP);
+    }
+    // a short browser window: rather than take Twitch under 300 high, the notices are not shown (web.css)
+    if (PLATFORM.web && el("tw").classList.contains("on") && innerHeight - top - bottom < 300 && !document.body.classList.contains("pc")) {
+      document.body.classList.add("tight");
+      top = bottom = 0;
     }
     if (bottom && !top) top = GAP; // as much room above the picture as between it and the panel under it
     if (top && !bottom) bottom = GAP; // and as much below it as under a note at the top
@@ -72,7 +78,8 @@
     let side = 0;
     if (player && !dock) {
       const room = innerHeight - top - bottom, w = Math.min(innerWidth, room * 16 / 9), h = w * 9 / 16;
-      if (w >= 400 && h >= 300) { // Twitch needs at least that much; in a smaller space the player takes all of it
+      const small = PLATFORM.web && el("yt").classList.contains("on"); // a phone: YouTube may be 200 high, so the picture keeps its shape there too
+      if (w >= (small ? 356 : 400) && h >= (small ? 200 : 300)) { // Twitch needs 400 x 300; in a smaller space the player takes all of it
         side = Math.floor((innerWidth - w) / 2);
         const spare = Math.floor((room - h) / 2);
         top += spare; bottom += spare;
@@ -94,6 +101,7 @@
 
   // In "player controls" (player.js) the player can be clicked, but a click would leave the keyboard inside it: take the keyboard straight back.
   // Not when the whole window lost focus (a YouTube link opened the browser): that would pull the app in front of it.
+  if (PLATFORM.web) return;
   const reclaim = () => setTimeout(() => { const a = document.activeElement; if (document.hasFocus() && a && a.tagName === "IFRAME") { a.blur(); window.focus(); } }, 150);
   addEventListener("blur", reclaim);
   setInterval(() => { if (document.activeElement && document.activeElement.tagName === "IFRAME") reclaim(); }, 1000); // focus moving between frames fires no event

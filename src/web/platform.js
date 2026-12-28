@@ -4,22 +4,25 @@ const PLATFORM = {
   web: true,
   autoStart: false,      // sound needs a tap
   spotify: false,        // covers would need a request per playlist to Spotify
-  controls: 1, fs: 1,    // the player's own controls: tap to play, volume, captions, skip ad, full screen
+  controls: 0, fs: 0,    // as in the app: the picture only
   embedExtra: "&origin=" + encodeURIComponent(location.origin),
   reloadStuck: false,    // a browser may hold a player until it is tapped: reloading it would undo the tap
   twitchScript: false,   // no Twitch code runs in our page: its player is a plain frame
   twitchParent: location.hostname,
-  // Twitch's player may not be smaller than 400 x 300: on a narrower screen it is not loaded, and a link stands in its place
+  twitchFits: () => document.documentElement.clientWidth >= 400 && document.documentElement.clientHeight >= 360,
+  // Twitch's player may not be smaller than 400 x 300: on a smaller screen it is not loaded, and a link stands in its place
   twitchRoom(login) {
-    if (document.documentElement.clientWidth >= 400) return true;
+    if (PLATFORM.twitchFits()) return true;
     const box = document.getElementById("twp"), p = document.createElement("p"), a = document.createElement("a");
-    p.textContent = "This screen is too narrow for the Twitch player. Turn your phone sideways, or ";
+    p.textContent = "This screen is too small for the Twitch player. You can ";
     a.href = "https://www.twitch.tv/" + encodeURIComponent(login); a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = "watch on Twitch";
     p.append(a, ".");
     box.textContent = ""; box.append(p);
     return false;
   },
 };
+
+const LTN_SITE = "https://tv.lovethynerd.com";
 
 const webAgreed = () => { try { return JSON.parse(localStorage.getItem("ltn-agreed")).v >= LTN_WEB.terms; } catch { return false; } };
 if (!webAgreed()) location.replace("./"); // the agreement screen comes first; until then feed() below also refuses
@@ -52,7 +55,7 @@ addEventListener("pageshow", webStop);
     feed,
     fullscreen() { // the whole screen area, so nothing ends up over a player
       if (document.fullscreenElement) document.exitFullscreen();
-      else { const el = document.getElementById("screen"); if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); }
+      else document.documentElement.requestFullscreen?.().catch(() => {}); // the whole page: the screens keep the player clear
     },
   };
 })();

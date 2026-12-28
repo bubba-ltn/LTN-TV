@@ -22,7 +22,7 @@
 /* ---------- base ---------- */
 * { box-sizing: border-box; }
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #05020f; color: #fff; user-select: none; font-family: "Roboto Condensed", "Arial Narrow", Arial, sans-serif; }
-body:not(.web) { background: #000 url(bg.webp) center / cover no-repeat; } /* the pattern shows around and behind everything */
+body { background: #000 url(bg.webp) center / cover no-repeat; } /* the pattern shows around and behind everything */
 body.idle, body.idle * { cursor: none; }
 [hidden] { display: none !important; }
 button, input { font: inherit; color: inherit; }
@@ -96,9 +96,9 @@ body.dock #yt, body.dock #tw, body.inset #yt, body.inset #tw { border-radius: va
 #ytload { position: absolute; inset: 0; }
 #ytf { position: relative; }
 #barsload { display: none; }
-body:not(.web) #bars { background: #000; }
-body:not(.web) #bars span { display: none; }
-body:not(.web) #barsload { display: flex; --level: 97px; }
+body #bars { background: #000; }
+body #bars span { display: none; }
+body #barsload { display: flex; --level: 97px; }
 @media (prefers-reduced-motion: reduce) { .bufwave { animation: none; } .buflevel { transition: none; } }
 /* a new channel comes up out of black: the player itself fades in, nothing is laid over it */
 #ytf { transition: opacity .5s ease-out; }
@@ -175,22 +175,23 @@ body.guideout #yt, body.guideout #tw { z-index: 1; }
 body.guideout.fresh #yt { animation: playerin .5s ease-out; }
 body.gmode #ltn { visibility: hidden; transition: visibility 0s .5s; } /* the guide shows no news page behind it, once it has faded in over it */
 #guide.on { animation: guidein .5s ease-out; }
-body:not(.web) #yt, body:not(.web) #tw { transition: opacity .5s ease-out; } /* the player's black box eases on over the pattern too */
-@starting-style { body:not(.web) #yt.on, body:not(.web) #tw.on { opacity: 0; } }
+body #yt, body #tw { transition: opacity .5s ease-out; } /* the player's black box eases on over the pattern too */
+@starting-style { body #yt.on, body #tw.on { opacity: 0; } }
 @keyframes guidein { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { #ltn { transition: none; } body.gmode #ltn { transition: none; } #guide.on { animation: none; } body:not(.web) #yt, body:not(.web) #tw { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #ltn { transition: none; } body.gmode #ltn { transition: none; } #guide.on { animation: none; } body #yt, body #tw { transition: none; } }
 #guide { gap: 1.2vh; padding: 3.5vh 3vw 2.5vh; background: linear-gradient(rgba(8, 3, 26, .5), rgba(8, 3, 26, .32) 40%, rgba(8, 3, 26, .34) 80%, rgba(8, 3, 26, .58)), url(bg.webp) center / cover, var(--bg); } /* light enough that the pattern shows through the glass */
-#ginfo { flex: none; height: 34vh; display: flex; gap: 3vw; }
+/* the words and buttons get the height they need and the grid takes what is left: nothing runs into the video, the grid or each other */
+#ginfo { flex: none; min-height: 34vh; display: flex; align-items: flex-start; gap: 3vw; }
 #gtext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .9vh; text-shadow: 0 .3vh .8vh rgba(0, 0, 0, .7); }
-#gtext > * { margin: 0; }
+#gtext > * { margin: 0; flex: none; }
 #gtitle { flex: none; font-size: 5.6vh; font-weight: 900; line-height: 1.35; margin-block: -.8vh; /* room for descenders inside the clipped line */ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 2vh rgba(255, 43, 176, .6); }
 #gprog { display: flex; align-items: center; gap: 1vw; font-size: 2.2vh; font-weight: 700; color: var(--yellow); }
 #gbar { width: 14vw; height: .7vh; border-radius: var(--r-pill); overflow: hidden; background: rgba(255, 255, 255, .22); }
 #gbar i { display: block; height: 100%; width: 0; background: var(--across); }
 #gmeta { font-size: 2.6vh; font-weight: 700; color: #e4d9ff; }
-#gdesc { font-size: 2.6vh; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+#gdesc { font-size: 2.6vh; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* liquid glass, like the guide's rows: the backdrop frosts through, and the one under the pointer or focus turns white */
-#gbtns { display: flex; gap: 1vw; padding: .4vh 0; }
+#gbtns { display: flex; flex-wrap: wrap; gap: 1vh 1vw; padding: .4vh 0; }
 #gbtns button { min-height: 44px; padding: 0 1.6vw; border: 1px solid var(--hair); border-radius: var(--r-pill); background: rgba(255, 255, 255, .14); -webkit-backdrop-filter: saturate(180%) blur(14px); backdrop-filter: saturate(180%) blur(14px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 .6vh 2vh rgba(8, 3, 26, .3); color: #fff; font: inherit; font-size: 2.2vh; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; text-shadow: 0 1px 3px rgba(8, 3, 26, .55); cursor: pointer; transition: var(--sel-move), transform .15s ease; }
 #gbtns button:hover, #gbtns button:focus-visible { background: var(--white-sel); color: var(--sel-ink); text-shadow: none; }
 #gbtns button:active { transform: scale(.97); }
@@ -202,7 +203,7 @@ body:not(.web) #yt, body:not(.web) #tw { transition: opacity .5s ease-out; } /* 
 #ehelp { text-align: center; font-size: 2.2vh; font-weight: 700; color: var(--lav); }
 .enone { text-align: center; font-size: 2.6vh; color: var(--lav); }
 #gtags { font-size: 2.3vh; font-weight: 700; color: #e4d9ff; }
-#gprev { position: relative; flex: none; height: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r-l); background: #000; box-shadow: var(--glow); }
+#gprev { position: relative; flex: none; height: 34vh; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r-l); background: #000; box-shadow: var(--glow); }
 #gprev::after { inset: 0; --ring: var(--diagonal); }
 #gprevimg, #gprevmsg { position: absolute; inset: 0; width: 100%; height: 100%; }
 #gprevimg { display: none; }
@@ -210,7 +211,7 @@ body:not(.web) #yt, body:not(.web) #tw { transition: opacity .5s ease-out; } /* 
 #gprevmsg:empty { display: none; }
 #gtimes, .grow { flex: none; display: grid; grid-template-columns: clamp(108px, 9.5vw, 20vh) minmax(0, 1fr); gap: .8vw; }
 #gtimes { height: 3.6vh; font-size: 2.3vh; font-weight: 900; }
-#gclock { color: #fff; }
+#gclock { color: #fff; white-space: nowrap; font-size: min(2.3vh, 1.5vw); align-self: center; }
 #gticks, .gtrack { position: relative; }
 #gticks span { position: absolute; top: 1vh; bottom: 0; padding-left: .6vw; border-left: 1px solid rgba(255, 255, 255, .35); display: flex; align-items: center; white-space: nowrap; }
 #grows { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
@@ -237,6 +238,7 @@ body:not(.web) #yt, body:not(.web) #tw { transition: opacity .5s ease-out; } /* 
 /* programmes: rows of one surface; what is on now is a shade lighter */
 .blk { position: absolute; top: .6vh; bottom: .6vh; flex-direction: column; justify-content: center; align-items: flex-start; overflow: hidden; margin-left: .25vw; padding: 0 1vw; border-radius: var(--r-m); text-align: left; color: #fff; transition: var(--sel-move); }
 .blk::before { content: ""; position: absolute; left: 0; top: 20%; bottom: 20%; width: 1px; background: var(--hair); }
+.blk.sliver { padding: 0; } /* a moment of a programme: its padding alone would reach over the next one */
 .blk span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bt { font-size: 2.6vh; font-weight: 600; letter-spacing: -.01em; }
 .bs { font-size: 2vh; font-weight: 700; }
@@ -254,7 +256,7 @@ body:not(.web) #yt, body:not(.web) #tw { transition: opacity .5s ease-out; } /* 
 
 /* ---------- settings ---------- */
 #settings, #eps { gap: 1.4vh; padding: 4vh 5vw; background: #08031c; }
-#shead, #ehead { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 1vh; border-bottom: 4px solid; border-image: var(--across) 1; }
+#shead, #ehead { display: flex; flex-wrap: wrap; gap: 1vh 1vw; justify-content: space-between; align-items: baseline; padding-bottom: 1vh; border-bottom: 4px solid; border-image: var(--across) 1; }
 #shead h2, #ehead h2 { margin: 0; font-size: 4.4vh; font-weight: 900; color: var(--yellow); }
 #sver { margin-left: auto; padding-right: 1.4vw; font-size: 2.2vh; font-weight: 900; color: var(--orange); }
 #sclose, #eclose { min-height: 44px; padding: 0 1.4vw; border: 2px solid var(--cyan); border-radius: var(--r-m); background: none; color: #fff; font: inherit; font-size: 2.2vh; font-weight: 900; cursor: pointer; }
@@ -287,8 +289,9 @@ body:not(.web) #yt, body:not(.web) #tw { transition: opacity .5s ease-out; } /* 
 /* ---------- a menu over a player: the player moves to the top right corner and the menu makes room ---------- */
 body.dock { --dock-w: max(400px, min(53.4vh, 38vw)); --dock-h: max(300px, 30vh); }
 body.dock #yt, body.dock #tw { inset: 3.5vh 3vw auto auto; width: var(--dock-w); height: var(--dock-h); z-index: 70; }
-body.dock #ginfo { height: max(34vh, var(--dock-h)); margin-right: calc(var(--dock-w) + 1.5vw); gap: 1.5vw; }
+body.dock #ginfo { min-height: max(34vh, var(--dock-h)); margin-right: calc(var(--dock-w) + 1.5vw); gap: 1.5vw; }
 body.dock #gprev { width: 34%; height: auto; align-self: flex-start; }
+@media (max-aspect-ratio: 8/5) { body.dock #gprev { display: none; } } /* no room for the words beside both pictures */
 body.dock #settings, body.dock #eps, body.dock #quit, body.dock #upd { padding-right: calc(var(--dock-w) + 5vw); }
 body.dock #quit, body.dock #upd { padding-left: 2vw; }
 body.dock .srow { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 1vw; line-height: 1.15; font-size: min(2.6vh, 1.7vw); }
