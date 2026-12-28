@@ -40,6 +40,8 @@ const DEFAULTS = {
   launchAtLogin: false,   // start with Windows
   startChannel: 1,        // 0 = the channel you watched last, otherwise a channel number (new installs start on channel 1)
   favorites: [],          // channel ids
+  lineup: 2,              // which channel numbering startChannel refers to (2: LTN Long Play took number 3)
+  captions: false,        // ask the players for captions
   comingUp: true,         // name the next programme in a bar just before it starts
   favOnly: false,         // guide and channel up/down use favorites only
   wxMode: "auto",         // weather location: "auto" (by your internet connection) or "zip"
@@ -55,6 +57,7 @@ function loadSettings() {
   const read = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
   let j = read(settingsFile());
   if (j) for (const k of Object.keys(DEFAULTS)) if (k in j && validSetting(DEFAULTS, k, j[k])) S[k] = j[k];
+  if (j && !("lineup" in j) && S.startChannel >= 3) S.startChannel++; // chosen before LTN Plays Games and the shows moved down one: keep the same channel
 }
 let saveT;
 function saveSettings() {
@@ -125,6 +128,9 @@ function create() {
   const logMove = (what) => { if (moves++ < 100) log("window", what, JSON.stringify(win.getBounds()), win.isFullScreen() ? "fullscreen" : "windowed"); };
   win.on("move", () => logMove("move")); win.on("resize", () => logMove("resize"));
   win.on("minimize", () => { if (S.minimizeToTray) win.hide(); });
+  // nothing plays out of sight: the page stops its players when the window is minimized or in the tray, and tunes again when it is back
+  const tellAway = () => send("away", win.isMinimized() || !win.isVisible());
+  for (const event of ["minimize", "hide", "restore", "show", "maximize", "resize", "focus"]) win.on(event, tellAway);
   win.on("close", (e) => {
     if (quitting) return;
     if (!hasAgreed(S)) { quitting = true; return app.quit(); } // on the agreement screen, closing is quitting

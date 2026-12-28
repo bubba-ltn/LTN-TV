@@ -11,7 +11,7 @@ const LTN_FEED = {
   keepMs: 30 * 86400e3,                         // a saved copy older than this is deleted (YouTube's 30-day rule)
   breaksMaxAge: 2 * 3600e3,                     // ad breaks are only shown while the server has confirmed them lately, so switching them off sticks
   server: "ltn-tv-admin.ltn-tv-admin.workers.dev",
-  maxChannels: 41, maxSlots: 2000,
+  maxChannels: 42, maxSlots: 2000,
 };
 const ltnDocs = { live: null, schedule: null, news: null, breaks: null }; // the checked documents
 const ltnDocText = {}, ltnDocAt = {}, ltnGoneAt = {}, ltnHeld = {};
