@@ -155,6 +155,7 @@ function tune(index, showBanner = true) {
   clearPreview();
   $("#upnext").classList.remove("on");
   ltnStop();
+  hideTip();
   showMsg("");
   const play = { ltn: playLtn, yt: playYt, twitch: playTwitch }[channel.kind];
   if (play) play(channel, gen);
@@ -286,6 +287,7 @@ function programmeAt(channel, moment) {
 
 function openGuide() {
   if (!channels.length) return;
+  hideTip();
   setPlayerControls(false);
   hideBanner();
   endGuideFade();
@@ -527,7 +529,7 @@ function requestPreview() {
 }
 
 /* ---------- settings menu ---------- */
-let sSel = 0, sTop = 0, sEdit = null; // highlighted row, first row drawn, and the text being edited
+let sSel = 0, sEdit = null; // highlighted row, and the text being edited
 const onOff = (value) => (value ? "ON" : "OFF");
 // flip: an on/off switch, which Left and Right may also change. Rows without it do something (sign in or out, open, close), so only Enter runs them.
 const toggleRow = (label, key) => ({ l: label, v: onOff(S[key]), flip: true, tog: () => setS({ [key]: !S[key] }) });
@@ -563,7 +565,7 @@ function startChannelRow() {
 function spotifyRow() {
   const n = ltnSpotifyIds().length;
   return {
-    l: "SPOTIFY LINKS (NEWS)",
+    l: "SPOTIFY PLAYLISTS",
     v: n + (n === 1 ? " PLAYLIST" : " PLAYLISTS") + (S.spotifyLinks.trim() ? " (YOURS)" : ""),
     edit: {
       text: S.spotifyLinks, max: 4000,
@@ -574,33 +576,44 @@ function spotifyRow() {
     },
   };
 }
+/** Every row of the Settings screen, in the order shown; `group` is the heading it stands under. */
 function settingRows() {
   const channel = channels[tuned], saved = channels.filter((c) => isFav(c.id)).length;
-  return [
-    { l: "VOLUME", v: Math.round(S.volume * 100) + "%", step: (dir) => nudgeVolume(dir * 0.05) },
-    toggleRow("MUTE WINDOW", "muteWindow"),
-    { l: "CAPTIONS (C)", v: onOff(S.captions), flip: true, tog: () => toggleCaptions() },
-    { l: "PLAYER CONTROLS (P)", v: "SKIP AD, LINKS", tog: () => { closeSettings(); setPlayerControls(true); } },
-    toggleRow("COMING UP BAR", "comingUp"),
-    toggleRow("FULLSCREEN AT START", "startFullscreen"),
-    toggleRow("MINIMIZE TO TRAY", "minimizeToTray"),
-    toggleRow("CLOSE GOES TO TRAY", "closeToTray"),
-    toggleRow("LAUNCH WITH WINDOWS", "launchAtLogin"),
-    accountRow("TWITCH ACCOUNT", "twitch"),
-    accountRow("YOUTUBE ACCOUNT", "youtube"),
-    { ...toggleRow("SIGN OUT ON CLOSE", "signOutOnExit"), account: true },
-    startChannelRow(),
-    { l: "FAVORITES ONLY", v: onOff(S.favOnly) + "  " + (saved ? "(" + saved + " SAVED)" : "(NONE SAVED: ALL SHOWN)"), flip: true, tog: () => toggleFavOnly() },
-    { l: "FAVORITE THIS CHANNEL", v: channel && isFav(channel.id) ? "★ YES" : "NO", flip: true, tog: () => toggleFav(channel?.id) },
-    spotifyRow(),
-    { l: "ADVERTISE WITH US", v: "OPENS BROWSER", link: true, tog: () => appOnly("openPage", () => bridge.openPage("advertise")) },
-    { l: "JOIN LTN TV", v: "OPENS BROWSER", link: true, tog: () => appOnly("openPage", () => bridge.openPage("join")) },
-    { l: "PRIVACY NOTICE", v: "OPENS BROWSER", link: true, tog: () => appOnly("openPrivacy", () => bridge.openPrivacy()) },
-    { l: "LTN TV TERMS OF SERVICE", v: "OPENS BROWSER", link: true, tog: () => appOnly("openLegal", () => bridge.openLegal("terms")) },
-    { l: "YOUTUBE TERMS OF SERVICE", v: "OPENS BROWSER", link: true, tog: () => appOnly("openLegal", () => bridge.openLegal("youtube")) },
-    { l: "TOGGLE FULLSCREEN NOW", v: "ENTER", tog: () => fullscreen() },
-    { l: "CLOSE SETTINGS", v: "", tog: () => closeSettings() },
-  ];
+  const groups = {
+    "WATCHING": [
+      { l: "VOLUME", v: Math.round(S.volume * 100) + "%", step: (dir) => nudgeVolume(dir * 0.05) },
+      toggleRow("MUTE", "muteWindow"),
+      { l: "CAPTIONS (C)", v: onOff(S.captions), flip: true, tog: () => toggleCaptions() },
+      { l: "PLAYER CONTROLS (P)", v: "SKIP ADS, USE LINKS", tog: () => { closeSettings(); setPlayerControls(true); } },
+      toggleRow("COMING UP NOTICE", "comingUp"),
+      startChannelRow(),
+      { l: "FAVORITE THIS CHANNEL", v: channel && isFav(channel.id) ? "\u2605 YES" : "NO", flip: true, tog: () => toggleFav(channel?.id) },
+      { l: "SHOW FAVORITES ONLY", v: onOff(S.favOnly) + "  " + (saved ? "(" + saved + " SAVED)" : "(NONE SAVED: ALL SHOWN)"), flip: true, tog: () => toggleFavOnly() },
+    ],
+    "APP AND WINDOW": [
+      toggleRow("START IN FULL SCREEN", "startFullscreen"),
+      toggleRow("MINIMIZE TO TRAY", "minimizeToTray"),
+      toggleRow("CLOSE BUTTON GOES TO TRAY", "closeToTray"),
+      toggleRow("OPEN WHEN WINDOWS STARTS", "launchAtLogin"),
+      { l: "CHECK FOR UPDATES (U)", v: bridge.version ? "YOU HAVE " + bridge.version : "", tog: () => appOnly("updateCheck", () => bridge.updateCheck()) },
+    ],
+    "ACCOUNTS": [
+      accountRow("TWITCH", "twitch"),
+      accountRow("YOUTUBE", "youtube"),
+      { ...toggleRow("SIGN OUT WHEN CLOSING", "signOutOnExit"), account: true },
+    ],
+    "LTN NEWS": [spotifyRow()],
+    "LOVE THY NERD": [
+      { l: "ADVERTISE WITH US", v: "OPENS BROWSER", link: true, tog: () => appOnly("openPage", () => bridge.openPage("advertise")) },
+      { l: "JOIN LTN TV", v: "OPENS BROWSER", link: true, tog: () => appOnly("openPage", () => bridge.openPage("join")) },
+    ],
+    "ABOUT AND LEGAL": [
+      { l: "PRIVACY NOTICE", v: "OPENS BROWSER", link: true, tog: () => appOnly("openPrivacy", () => bridge.openPrivacy()) },
+      { l: "LTN TV TERMS OF SERVICE", v: "OPENS BROWSER", link: true, tog: () => appOnly("openLegal", () => bridge.openLegal("terms")) },
+      { l: "YOUTUBE TERMS OF SERVICE", v: "OPENS BROWSER", link: true, tog: () => appOnly("openLegal", () => bridge.openLegal("youtube")) },
+    ],
+  };
+  return Object.entries(groups).flatMap(([group, rows]) => rows.map((row) => ({ ...row, group })));
 }
 
 /** dir 0 is Enter or a click; -1 and 1 are Left and Right, which only change a value. */
@@ -637,18 +650,17 @@ function endEdit(save) {
   renderSettings();
 }
 const HELP = {
-  keys: "UP/DOWN SELECT   LEFT/RIGHT CHANGE   ENTER TOGGLE OR EDIT   S/ESC CLOSE",
+  keys: "UP/DOWN SELECT   LEFT/RIGHT CHANGE   ENTER TOGGLE OR EDIT   F FULLSCREEN   S/ESC CLOSE",
   editing: "TYPE THEN ENTER TO SAVE   ESC CANCEL",
   account: "YOU SIGN IN ON TWITCH'S OR GOOGLE'S OWN PAGE. LTN TV NEVER SEES OR KEEPS YOUR PASSWORD, AND SENDS NOTHING ANYWHERE. SIGNING OUT DELETES THE LOGIN FROM THIS PC.",
 };
 function renderSettings() {
   if (!settingsOpen) return;
   const rows = settingRows(), list = $("#srows");
-  const fit = Math.max(5, Math.floor(list.clientHeight / (innerHeight * 0.066)));
-  sTop = Math.max(0, Math.min(Math.max(Math.min(sTop, sSel), sSel - fit + 1), rows.length - fit));
   const typing = sEdit?.box === document.activeElement;
-  redraw(list, rows.slice(sTop, sTop + fit).map((row, offset) => {
-    const index = sTop + offset, editing = sEdit && index === sSel;
+  let group = "";
+  redraw(list, rows.flatMap((row, index) => {
+    const editing = sEdit && index === sSel;
     const line = make(editing ? "div" : "button", index === sSel ? "srow sel" : "srow");
     if (!editing) line.type = "button";
     line.dataset.key = row.l;
@@ -660,10 +672,14 @@ function renderSettings() {
       sEdit = null;
       settingAct(0);
     };
-    return line;
+    if (row.group === group) return [line];
+    group = row.group;
+    return [make("h3", "shdr", group), line];
   }));
-  // written after the rows are measured, so a first opening (help still empty) gets the whole height
   $("#shelp").textContent = sEdit ? HELP.editing : rows[sSel].account ? HELP.account : HELP.keys;
+  const chosen = list.querySelector(".srow.sel");
+  if (chosen?.previousElementSibling?.classList.contains("shdr")) chosen.previousElementSibling.scrollIntoView({ block: "nearest" });
+  chosen?.scrollIntoView({ block: "nearest" });
   if (typing) sEdit.box.focus(); // moving the box to its new row drops focus
 }
 function moveSetting(by, wrap) {
@@ -672,6 +688,7 @@ function moveSetting(by, wrap) {
   renderSettings();
 }
 function openSettings() {
+  hideTip();
   setPlayerControls(false);
   hideBanner();
   settingsOpen = true;
@@ -765,8 +782,11 @@ function settingsKey(key) {
     endEdit(key === "Enter");
   } else if (key === "ArrowUp" || key === "ArrowDown") moveSetting(key === "ArrowUp" ? -1 : 1, true);
   else if (key === "ArrowLeft" || key === "ArrowRight") settingAct(key === "ArrowLeft" ? -1 : 1);
+  else if ((key === "Enter" || key === " ") && document.activeElement?.id === "sclose") closeSettings();
   else if (key === "Enter" || key === " ") settingAct(0);
   else if (key === "Escape" || key === "Backspace" || key === "s") closeSettings();
+  else if (key === "f" || key === "F11") fullscreen();
+  else if (key === "u") appOnly("updateCheck", () => bridge.updateCheck());
   else return false;
   return true;
 }
@@ -846,6 +866,9 @@ addEventListener("mousemove", () => {
   idleTimer = setTimeout(() => document.body.classList.add("idle"), 2500);
 });
 $("#pchint").onclick = () => setPlayerControls(false);
+$("#sclose").onclick = closeSettings;
+// the wheel moves the highlight (below); left to scroll the list as well, it would run ahead and leave the highlight out of sight
+$("#srows").addEventListener?.("wheel", (e) => e.preventDefault(), { passive: false });
 $("#qyes").onclick = quitNow;
 $("#qno").onclick = dismissQuit;
 $("#uyes").onclick = () => update?.accept?.();
@@ -870,6 +893,17 @@ if (bridge.onUpdate) {
 }
 
 /* ---------- start-up ---------- */
+/** How to get around, said once, on the News screen: never over a video. The web page has its buttons on show and needs none. */
+function firstRunTip() {
+  if (PLATFORM.web || channels[tuned]?.kind !== "ltn") return;
+  try {
+    if (localStorage.getItem("ltn-tip")) return;
+    localStorage.setItem("ltn-tip", "1");
+  } catch { return; /* storage blocked */ }
+  $("#ltntip").classList.add("on");
+  setTimeout(hideTip, 30000);
+}
+function hideTip() { $("#ltntip")?.classList.remove("on"); }
 function startIndex() {
   let found = S.startChannel ? channels.findIndex((c) => c.num === S.startChannel) : -1;
   if (found < 0) try {
@@ -883,6 +917,7 @@ function begin() {
   started = true;
   $("#start").style.display = "none";
   tune(tuned);
+  firstRunTip();
   bridge.accountStatus?.().then(setAccounts).catch(() => {});
   bridge.onAccount?.(setAccounts);
 }

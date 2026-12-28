@@ -71,8 +71,7 @@ function playerPage(api) {
   h = swap(h, '<div class="layer" id="ltn">', '<main>\n<div id="screen">\n<div class="layer" id="ltn">');
   h = swap(h, '<div class="layer" id="guide">', CHROME + '<div class="layer" id="guide">');
   h = swap(h, 'allow="autoplay; encrypted-media"', 'allow="autoplay; encrypted-media; fullscreen" title="YouTube player" tabindex="-1" inert');
-  h = swap(h, '<div class="go">LOADING THE GUIDE...</div>', '<button type="button" class="go">LOADING THE GUIDE...</button>');
-  h = h.replace(/<p>F = fullscreen [^\n]*?<\/p>/, "<p>Tap to start with sound.</p>");
+  h = swap(h, '<div class="go">LOADING THE GUIDE...</div>', '<button type="button" class="go">LOADING THE GUIDE...</button>\n  <p>Tap to start with sound.</p>');
   const from = h.indexOf('<script src="platform.js">'), to = h.lastIndexOf("</script>") + "</script>".length;
   if (from < 0) throw new Error("web build: scripts not found");
   const scripts = ["config.js", "platform.js", "feed.js", "ltn.js", "breaks.js", "player.js", "web.js"].map((s) => `<script src="${s}"></script>`).join("\n");

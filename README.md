@@ -81,7 +81,7 @@ A show channel can have up to 3 Twitch channels (in the admin: **Channels**, the
 
 ## Signing in to Twitch and YouTube (and your privacy)
 
-Settings (**S**) has **TWITCH ACCOUNT** and **YOUTUBE ACCOUNT**. Press Enter to sign in; a small window opens on the real twitch.tv or Google sign-in page. Signing in lets the players know who is watching, so Twitch Turbo and YouTube Premium (or a channel subscription) apply.
+Settings (**S**) has **TWITCH** and **YOUTUBE** under Accounts. Press Enter to sign in; a small window opens on the real twitch.tv or Google sign-in page. Signing in lets the players know who is watching, so Twitch Turbo and YouTube Premium (or a channel subscription) apply.
 
 What LTN TV does with that, and what it does not:
 
