@@ -375,7 +375,7 @@ const ltnLiveSnap = () => ({ yt: ltnLiveMap, twm: ltnTwMap, tw: ltnTw ? { live: 
 function ltnLiveChanged() {
   if (mode === "guide") renderGuide();
   const ch = channels[tuned];
-  if (started && ltnIsOwn(ch) && ch.kind !== "ltn" && ltnSig(ch) !== ltnTunedSig) tune(tuned, false); // went live or ended: switch what is playing
+  if (started && ltnIsOwn(ch) && ch.kind !== "ltn" && ltnSig(ch) !== ltnTunedSig && !ytDemand) tune(tuned, false); // went live or ended: switch what is playing
 }
 async function ltnLivePoll() {
   const before = JSON.stringify(ltnLiveSnap());
@@ -916,6 +916,7 @@ function ytTick(ch, gen) {
 }
 // a video that cannot be played (removed, or embedding switched off): the timeline stays as published, and ytWanted() covers the slot
 function ytOnError() {
+  if (ytDemand) { tune(tuned, false); return flash("THIS VIDEO CANNOT BE PLAYED"); }
   const cur = ytInfo.videoData && ytInfo.videoData.video_id;
   if (ytSchedActive && ytSched && cur) ytBad.add(cur);
   else if (ytPlain) { // a plain playlist moves on past it, and the Bible does not come back to it
@@ -926,6 +927,7 @@ function ytOnError() {
 // a show channel is "already on": pick the programme from the wall clock so everyone sees the same thing, and join part-way in
 const ytHash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 function ytPosition() {
+  if (ytDemand) return;
   const ch = ltnPlayCh();
   if (!ch || ch.kind !== "yt" || !ch.yt.wall || ltnTunedLive || ytPos === 2 || ltnSchedOn(ch)) return;
   const pl = ytInfo.playlist;
@@ -974,6 +976,7 @@ addEventListener("message", (e) => {
   }
 });
 function ytAdvance() {
+  if (ytDemand) return;
   const ch = ltnPlayCh();
   if (!ch || ch.kind !== "yt" || ltnTunedLive || ltnSchedOn(ch)) return;
   const d = ytInfo.duration, t = ytInfo.currentTime, pl = ytInfo.playlist, vid = ytInfo.videoData && ytInfo.videoData.video_id, cur = ytInfo.playlistIndex;
@@ -995,6 +998,54 @@ function ytGo(cur, pl, random) {
     if (fresh.length) next = fresh[Math.floor(Math.random() * fresh.length)];
   }
   ytCmd("playVideoAt", [next]);
+}
+/* ---------- on demand: a programme from its start, or a recent episode. Live TV carries on without the viewer; L goes back to it ---------- */
+let ytDemand = null; // {id, title, at} while one is being watched
+/** The channel whose programmes `ch` is showing, or null if there are none to choose from (news, the Bible, or something live). */
+function ltnSource(ch) {
+  if (!ch || (isLive(ch) && !(ytDemand && ch === channels[tuned]))) return null; // going live does not take the menu from someone watching on demand
+  if (ch.kind === "twitch") ch = ltnMirror();
+  return ch && ch.kind === "yt" && ch.ytid ? ch : null;
+}
+/** What a channel offers: {current: the programme on now or null, heading, list}. */
+function ltnEpisodes(ch) {
+  const src = ltnSource(ch);
+  if (!src) return null;
+  const sch = ltnSchedNow(src.ytid), a = sch && schedAt(sch, Date.now() / 1000);
+  let current = !isLive(ch) && a && !a.it.brk ? { id: a.it.id, title: a.it.title || "This programme" } : null;
+  // on the channel being watched, the programme is the video in the player: a stand-in for one that will not play, or the plain playlist
+  const video = current && !ytDemand && ch === channels[tuned] && ytInfo.videoData;
+  if (video && video.video_id && video.video_id !== current.id) current = { id: video.video_id, title: video.title || "This programme" };
+  if (src.ytid === LTN.longPlayId) { // not a YouTube channel, so no news of its own: what is in its line-up
+    const seen = new Map((sch ? sch.order : []).filter((it) => !it.brk && it.title).map((it) => [it.id, { id: it.id, title: it.title }]));
+    return { current, heading: "IN THE LINE-UP", list: [...seen.values()].slice(0, 12) };
+  }
+  const news = ltnFeedNews();
+  const list = (news ? news.videos : []).filter((v) => v.cid === src.ytid).sort((x, y) => y.at - x.at).map((v) => ({ id: v.id, title: v.t, when: v.at }));
+  return { current, heading: "RECENT EPISODES", list };
+}
+function ltnPlayDemand(video, at = 0) {
+  const gen = ++tuneGen;
+  ltnStop();
+  setPlayerControls(false, false);
+  showMsg("");
+  loadingOn(false);
+  ytDemand = { id: video.id, title: video.title, at };
+  ltnTunedLive = false; ytStalled = false; ytPos = 0; ytWant = -1;
+  ytDemandLoad(gen);
+  ytCtl = setInterval(() => ytDemandTick(gen), 1000);
+}
+function ytDemandLoad(gen) {
+  ytLoadAt = Date.now();
+  ytShow(ytEmbed(ytDemand.id + (ytDemand.at ? "?start=" + ytDemand.at : "")), gen);
+}
+function ytDemandTick(gen) {
+  if (gen !== tuneGen) return;
+  if (ytInfo.playerState === 0) return tune(tuned); // it has finished: back to live
+  // the place to come back to. An advert reports its own, smaller, time: going backwards counts only when the viewer can seek
+  const t = Math.floor(ytInfo.currentTime);
+  if (ytInfo.currentTime != null) { if (t >= ytDemand.at || inPlayerControls()) ytDemand.at = t; }
+  else if (Date.now() - ytLoadAt > 20000) { ytStalled = true; ytDemandLoad(gen); }
 }
 /* ---------- Twitch: the live stream, or the trailer while offline ---------- */
 function ltnTwFrame(login) { // the browser page loads none of Twitch's script: just its player page, in a frame, with its own controls
@@ -1106,6 +1157,7 @@ async function playTwitch(ch, gen) {
 }
 
 function ltnStop() {
+  ytDemand = null;
   brkHide();
   clearInterval(ytCtl); ytCtl = null; ytSched = null; ytSchedActive = false; ytPlain = null;
   ltnNextShow(false);
