@@ -3,7 +3,7 @@
 // A new on-screen element belongs in TOP, BOTTOM or MENUS below.
 (() => {
   const el = (id) => document.getElementById(id);
-  const TOP = ["nextlive", "digits", "msg"], BOTTOM = ["banner", "pchint", "upnext"], MENUS = ["guide", "settings", "eps", "quit", "upd"], PLAYERS = ["yt", "tw"];
+  const TOP = ["nextlive", "digits", "msg"], BOTTOM = ["banner", "pchint", "upnext", "touchbar"].filter((id) => document.getElementById(id)) /* touchbar: the web page only */, MENUS = ["guide", "settings", "eps", "quit", "upd"], PLAYERS = ["yt", "tw"];
   const GAP = 8;
   const shown = (n) => { const s = getComputedStyle(n); return s.display !== "none" && s.visibility !== "hidden"; };
   const set = (name, px) => { const v = px + "px", st = document.documentElement.style; if (st.getPropertyValue(name) !== v) st.setProperty(name, v); };

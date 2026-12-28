@@ -35,7 +35,7 @@ function webWithdraw() { // forget the agreement and everything this page saved;
   el("wclose").onclick = () => closeGuide();
 
   // A browser may hold a video until it is tapped, which a locked player cannot be: say how, and keep saying it until the video plays.
-  const HINT = "VIDEO NOT STARTING? PRESS P, OR OPEN THE GUIDE AND CHOOSE PLAYER CONTROLS";
+  const HINT = matchMedia("(pointer: coarse)").matches ? "VIDEO NOT STARTING? TAP CONTROLS, THEN THE VIDEO" : "VIDEO NOT STARTING? PRESS P, OR OPEN THE GUIDE AND CHOOSE PLAYER CONTROLS";
   let watched = "", since = 0, played = false;
   setInterval(() => {
     el("wpc").hidden = !playerUp();
@@ -48,11 +48,45 @@ function webWithdraw() { // forget the agreement and everything this page saved;
     else if (!stuck && msg.textContent === HINT) showMsg("");
   }, 1000);
 
-  // Touch in the guide: swipe up or down for more channels, sideways for earlier or later.
+  // The bar of TV buttons, for a finger (web.css shows it only where there is one). Each does what its key does.
+  el("tdown").onclick = () => surf(-1);
+  el("tup").onclick = () => surf(1);
+  el("tguide").onclick = () => openGuide();
+  el("tplayer").onclick = () => setPlayerControls(true);
+  const muteLabel = () => {
+    const text = S.muteWindow ? "Unmute" : "Mute", label = el("tmute").querySelector("span");
+    if (label.textContent !== text) label.textContent = text;
+    el("tmute").classList.toggle("off", !!S.muteWindow);
+  };
+  el("tmute").onclick = () => { toggleMute(); muteLabel(); };
+  setInterval(muteLabel, 1000);
+
+  // With a finger there are no keys to name: the buttons drop their "(G)", and the two hints say what to tap.
+  const touch = matchMedia("(pointer: coarse)").matches;
+  if (touch) {
+    const plain = () => {
+      for (const b of document.querySelectorAll("#gbtns button, #sclose, #eclose")) {
+        const text = b.textContent.replace(/\s*\((?:[A-Z]|ESC|Esc)\)$/, "");
+        if (text !== b.textContent) b.textContent = text;
+      }
+    };
+    plain();
+    for (const id of ["gbtns", "sclose", "eclose"]) new MutationObserver(plain).observe(el(id), { childList: true, subtree: true, characterData: true });
+    el("pchint").textContent = "PLAYER CONTROLS ON: tap the video to skip ads or use links. Tap here to go back to TV.";
+  }
+
+  // Swipes. Watching: up or down changes channel. In the guide: up or down for more channels, sideways for earlier or later.
   let from = null;
-  addEventListener("touchstart", (e) => { from = mode === "guide" && e.touches.length === 1 ? e.touches[0] : null; }, { passive: true });
+  addEventListener("touchstart", (e) => { from = e.touches.length === 1 && !e.target.closest("#touchbar, #settings, #eps, #ltn, #brk, #start") ? e.touches[0] : null; }, { passive: true });
   addEventListener("touchend", (e) => {
-    if (!from || mode !== "guide") return;
+    if (!from) return;
+    if (mode === "tv") {
+      const dy = e.changedTouches[0].clientY - from.clientY, dx = e.changedTouches[0].clientX - from.clientX;
+      from = null;
+      if (started && !settingsOpen && !epsOpen && Math.abs(dy) >= 60 && Math.abs(dy) > Math.abs(dx)) surf(dy < 0 ? 1 : -1);
+      return;
+    }
+    if (mode !== "guide") return;
     const x = e.changedTouches[0].clientX - from.clientX, y = e.changedTouches[0].clientY - from.clientY;
     from = null;
     if (Math.max(Math.abs(x), Math.abs(y)) < 40) return; // a tap

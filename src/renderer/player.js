@@ -981,11 +981,11 @@ document.addEventListener("click", (e) => {
   if (update || quitAsked) return;
   if (!started) return begin();
   if (settingsOpen || epsOpen || mode !== "tv") return;
-  if (e.target.closest("#pchint, #upnext, a, #start")) return;
+  if (e.target.closest("#pchint, #upnext, a, #start, #touchbar")) return;
   if (e.target.closest("#ltnpause")) return ltnTogglePause();
   openGuide();
 }, true);
-document.addEventListener("dblclick", (e) => { if (started && !e.target.closest("#upnext")) fullscreen(); });
+document.addEventListener("dblclick", (e) => { if (started && !e.target.closest("#upnext, #touchbar")) fullscreen(); });
 addEventListener("wheel", (e) => {
   if (!started || update || quitAsked || !e.deltaY) return;
   const down = e.deltaY > 0;
