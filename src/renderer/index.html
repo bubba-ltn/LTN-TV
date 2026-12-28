@@ -165,8 +165,8 @@ body.pc #banner, body.pc #upnext, body.dock #banner, body.dock #upnext, body.doc
 #digits { display: none; position: fixed; z-index: 61; right: 4vw; top: 4vh; font-size: 11vh; font-weight: 900; color: var(--yellow); text-shadow: 4px 4px 0 #000; pointer-events: none; }
 
 /* ---------- guide ---------- */
-#guide, #settings { display: none; flex-direction: column; pointer-events: auto; }
-#guide.on, #settings.on { display: flex; }
+#guide, #settings, #eps { display: none; flex-direction: column; pointer-events: auto; }
+#guide.on, #settings.on, #eps.on { display: flex; }
 /* closing, the guide fades away beneath the player (never over it); a new or first video's player fades in over it instead */
 #guide.out { display: flex; pointer-events: none; animation: guideout .5s ease-out forwards; }
 @keyframes guideout { to { opacity: 0; } }
@@ -189,6 +189,12 @@ body:not(.web) #yt, body:not(.web) #tw { transition: opacity .5s ease-out; } /* 
 #gbar i { display: block; height: 100%; width: 0; background: var(--across); }
 #gmeta { font-size: 2.6vh; font-weight: 700; color: #e4d9ff; }
 #gdesc { font-size: 2.6vh; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+#geps { align-self: flex-start; min-height: 36px; font-size: 2vh; text-shadow: none; }
+#geps[hidden] { display: none; }
+#erows .srow { grid-template-columns: minmax(0, 1fr) auto; gap: 1.4vw; }
+#erows .sl { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#ehelp { text-align: center; font-size: 2.2vh; font-weight: 700; color: var(--lav); }
+.enone { text-align: center; font-size: 2.6vh; color: var(--lav); }
 #gtags { font-size: 2.3vh; font-weight: 700; color: #e4d9ff; }
 #gprev { position: relative; flex: none; height: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r-l); background: #000; box-shadow: var(--glow); }
 #gprev::after { inset: 0; --ring: var(--diagonal); }
@@ -241,13 +247,13 @@ body:not(.web) #yt, body:not(.web) #tw { transition: opacity .5s ease-out; } /* 
 #ghelp { flex: none; text-align: center; white-space: pre; font-size: min(1.8vh, .93vw); font-weight: 700; letter-spacing: .062em; color: rgba(255, 255, 255, .94); text-shadow: 0 1px 3px rgba(8, 3, 26, .8); }
 
 /* ---------- settings ---------- */
-#settings { gap: 1.4vh; padding: 4vh 5vw; background: #08031c; }
-#shead { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 1vh; border-bottom: 4px solid; border-image: var(--across) 1; }
-#shead h2 { margin: 0; font-size: 4.4vh; font-weight: 900; color: var(--yellow); }
+#settings, #eps { gap: 1.4vh; padding: 4vh 5vw; background: #08031c; }
+#shead, #ehead { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 1vh; border-bottom: 4px solid; border-image: var(--across) 1; }
+#shead h2, #ehead h2 { margin: 0; font-size: 4.4vh; font-weight: 900; color: var(--yellow); }
 #sver { margin-left: auto; padding-right: 1.4vw; font-size: 2.2vh; font-weight: 900; color: var(--orange); }
-#sclose { min-height: 44px; padding: 0 1.4vw; border: 2px solid var(--cyan); border-radius: var(--r-m); background: none; color: #fff; font: inherit; font-size: 2.2vh; font-weight: 900; cursor: pointer; }
+#sclose, #eclose, #geps { min-height: 44px; padding: 0 1.4vw; border: 2px solid var(--cyan); border-radius: var(--r-m); background: none; color: #fff; font: inherit; font-size: 2.2vh; font-weight: 900; cursor: pointer; }
 .shdr { flex: none; margin: 1.2vh 0 0; font-size: 2vh; font-weight: 900; letter-spacing: .08em; color: var(--cyan); }
-#srows { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .8vh; overflow-x: hidden; overflow-y: auto; scrollbar-color: var(--cyan) transparent; scrollbar-width: thin; }
+#srows, #erows { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .8vh; overflow-x: hidden; overflow-y: auto; scrollbar-color: var(--cyan) transparent; scrollbar-width: thin; }
 .srow { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; width: 100%; height: 5.4vh; padding: 0 1.4vw; border-radius: var(--r-m); transition: var(--sel-move); background: rgba(60, 22, 110, .72); font-size: 2.6vh; font-weight: 700; text-align: left; }
 .srow.sel { background: var(--white-sel); color: var(--sel-ink); box-shadow: inset 6px 0 0 var(--mag); }
 @media (prefers-reduced-motion: reduce) { .blk, .srow { transition: none; } }
@@ -277,7 +283,7 @@ body.dock { --dock-w: max(400px, min(53.4vh, 38vw)); --dock-h: max(300px, 30vh);
 body.dock #yt, body.dock #tw { inset: 3.5vh 3vw auto auto; width: var(--dock-w); height: var(--dock-h); z-index: 70; }
 body.dock #ginfo { height: max(34vh, var(--dock-h)); margin-right: calc(var(--dock-w) + 1.5vw); gap: 1.5vw; }
 body.dock #gprev { width: 34%; height: auto; align-self: flex-start; }
-body.dock #settings, body.dock #quit, body.dock #upd { padding-right: calc(var(--dock-w) + 5vw); }
+body.dock #settings, body.dock #eps, body.dock #quit, body.dock #upd { padding-right: calc(var(--dock-w) + 5vw); }
 body.dock #quit, body.dock #upd { padding-left: 2vw; }
 body.dock .srow { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 1vw; line-height: 1.15; font-size: min(2.6vh, 1.7vw); }
 body.dock #qbox, body.dock #ubox { min-width: 0; max-width: 100%; padding-left: 2vw; padding-right: 2vw; }
@@ -341,12 +347,18 @@ body.dock #digits, body.dock #msg { right: calc(var(--dock-w) + 4vw); }
       <div id="gmeta"></div>
       <div id="gdesc"></div>
       <div id="gtags"></div>
+      <button type="button" id="geps" hidden>START OVER AND EPISODES (E)</button>
     </div>
     <div id="gprev"><img id="gprevimg" alt=""><div id="gprevmsg"></div></div>
   </div>
   <div id="gtimes"><div id="gclock"></div><div id="gticks"></div></div>
   <div id="grows"></div>
-  <div id="ghelp">ARROWS MOVE  PGUP/PGDN PAGE  N NOW  0-9 GO TO  ENTER WATCH  H FAVORITE  V FAVORITES  S SETTINGS  P PLAYER CONTROLS  G/ESC CLOSE  F FULLSCREEN</div>
+  <div id="ghelp">ARROWS MOVE  PGUP/PGDN PAGE  N NOW  0-9 GO TO  ENTER WATCH  H FAVORITE  V FAVORITES  E EPISODES  S SETTINGS  P PLAYER CONTROLS  G/ESC CLOSE  F FULLSCREEN</div>
+</div>
+<div class="layer" id="eps" role="dialog" aria-modal="true" aria-labelledby="etitle">
+  <div id="ehead"><h2 id="etitle"></h2><button type="button" id="eclose">CLOSE (ESC)</button></div>
+  <div id="erows"></div>
+  <div id="ehelp">UP/DOWN SELECT   ENTER WATCH   E/ESC CLOSE</div>
 </div>
 <div class="layer" id="settings" role="dialog" aria-modal="true" aria-labelledby="stitle">
   <div id="shead"><h2 id="stitle">SETTINGS</h2><span id="sver"></span><button type="button" id="sclose">CLOSE (ESC)</button></div>

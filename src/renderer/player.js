@@ -55,7 +55,7 @@ function netCheck() {
 }
 setInterval(netCheck, 2000);
 addEventListener("offline", netCheck);
-addEventListener("online", () => { netCheck(); if (started && channels[tuned]?.kind !== "ltn") tune(tuned, false); });
+addEventListener("online", () => { netCheck(); if (started && channels[tuned]?.kind !== "ltn" && !ytDemand) tune(tuned, false); });
 let msgTimer = null, bannerTimer = null;
 function showMsg(text) {
   clearTimeout(msgTimer);
@@ -72,7 +72,10 @@ function clock(ms) {
   const d = new Date(ms), h = d.getHours();
   return (h % 12 || 12) + ":" + String(d.getMinutes()).padStart(2, "0") + (h < 12 ? "A" : "P");
 }
-function nowLine(channel) { return ltnIsOwn(channel) ? ltnNow(channel) : { t: channel.name, n: "" }; }
+function nowLine(channel) {
+  if (ytDemand && channel === channels[tuned]) return { t: ytDemand.title, n: "", demand: true };
+  return ltnIsOwn(channel) ? ltnNow(channel) : { t: channel.name, n: "" };
+}
 function hideBanner() {
   clearTimeout(bannerTimer);
   $("#banner").classList.remove("on");
@@ -84,7 +87,7 @@ function banner() {
   $("#bnum").textContent = channel.num;
   $("#bname").textContent = channel.name;
   $("#btitle").textContent = line.t || "";
-  $("#bnext").textContent = line.n ? "NEXT: " + line.n.replace(/^Up next: /, "") : ""; // the schedule's own wording already says it
+  $("#bnext").textContent = line.demand ? "FROM THE START  \u2022  L = BACK TO LIVE" : line.n ? (/^next /i.test(line.n) ? line.n : "NEXT: " + line.n.replace(/^Up next: /, "")) : ""; // the line may already say what it is
   $("#bclock").textContent = clock(Date.now());
   $("#upnext").classList.remove("on");
   $("#banner").classList.add("on");
@@ -165,11 +168,20 @@ function tune(index, showBanner = true) {
   requestPreview();
 }
 let away = false; // minimized or in the tray
+let awayDemand = null; // the on demand programme to go back to
 function setAway(next) {
   if (next === away) return;
   away = next;
   if (!started) return;
-  if (!away) return tune(tuned, false);
+  if (!away) {
+    const back = awayDemand;
+    awayDemand = null;
+    tune(tuned, false);
+    if (back && back.channel === tuned) ltnPlayDemand(back, back.at);
+    return;
+  }
+  awayDemand = ytDemand && { ...ytDemand, channel: tuned };
+  closeEpisodes();
   ++tuneGen; // whatever was on its way is dropped
   setPlayerControls(false, false);
   ltnStop();
@@ -242,7 +254,7 @@ function setPlayerControls(on, resume = true) {
 function togglePlayerControls() { setPlayerControls(!inPlayerControls()); }
 /** The Daily Audio Bible, and only it, starts with player controls on. */
 function defaultControls() {
-  if (mode === "tv" && !settingsOpen && !inPlayerControls() && channels[tuned]?.id === "ltn-bible" && playerUp()) setPlayerControls(true);
+  if (mode === "tv" && !settingsOpen && !epsOpen && !inPlayerControls() && channels[tuned]?.id === "ltn-bible" && playerUp()) setPlayerControls(true);
 }
 
 /* ---------- guide ---------- */
@@ -427,6 +439,7 @@ function guideInfo(now) {
   $("#gleft").textContent = beside;
   $("#gmeta").textContent = meta.filter(Boolean).join("  •  ");
   $("#gdesc").textContent = description || "";
+  $("#geps").hidden = !ltnSource(channel);
   $("#gtags").textContent = [isFav(channel.id) ? "★ FAVORITE" : "", channel.cat].filter(Boolean).join("  •  ");
 }
 
@@ -705,6 +718,93 @@ function closeSettings() {
   defaultControls();
 }
 
+/* ---------- episodes: start the programme over, or choose a recent one ---------- */
+let epsOpen = false, eSel = 0, eRows = []; // eRows: what is on screen, so Enter runs the row that is highlighted
+function startOver() {
+  const current = ltnEpisodes(channels[tuned])?.current;
+  if (!current) return flash("NOTHING TO START OVER HERE");
+  ltnPlayDemand(current);
+  banner();
+}
+/** Reload the players, staying on the programme being watched on demand. */
+function retune() {
+  const back = ytDemand && { ...ytDemand };
+  tune(tuned, false);
+  if (back) ltnPlayDemand(back, back.at);
+}
+function backToLive() { if (ytDemand) tune(tuned); }
+/** The menu's rows, in order: {l, v, run}. */
+function episodeRows() {
+  const found = ltnEpisodes(channels[tuned]);
+  if (!found) return [];
+  const play = (video) => () => { closeEpisodes(); ltnPlayDemand(video); banner(); };
+  const day = (ms) => (ms ? new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" }).toUpperCase() : "");
+  const rows = [];
+  if (ytDemand) rows.push({ l: "BACK TO LIVE (L)", v: "", run: () => { closeEpisodes(); backToLive(); } });
+  if (found.current) rows.push({ l: "START OVER (R): " + found.current.title, v: "ON NOW", run: play(found.current) });
+  for (const video of found.list) rows.push({ l: video.title, v: day(video.when), run: play(video), group: found.heading });
+  return rows;
+}
+function renderEpisodes() {
+  if (!epsOpen) return;
+  const rows = (eRows = episodeRows()), list = $("#erows");
+  eSel = Math.max(0, Math.min(eSel, rows.length - 1));
+  let group;
+  list.replaceChildren(...rows.flatMap((row, index) => {
+    const line = make("button", index === eSel ? "srow sel" : "srow");
+    line.type = "button";
+    line.append(make("span", "sl", row.l), make("span", "sv", row.v));
+    line.onclick = () => row.run();
+    if (row.group === group) return [line];
+    group = row.group;
+    return [make("h3", "shdr", group), line];
+  }));
+  if (!rows.length) list.append(make("p", "enone", "No episodes to show just now."));
+  const chosen = list.querySelector(".srow.sel");
+  if (chosen?.previousElementSibling?.classList.contains("shdr")) chosen.previousElementSibling.scrollIntoView({ block: "nearest" });
+  chosen?.scrollIntoView({ block: "nearest" });
+}
+function openEpisodes() {
+  const channel = channels[tuned];
+  if (!ltnSource(channel)) return flash("NO EPISODES ON THIS CHANNEL");
+  setPlayerControls(false);
+  hideBanner();
+  hideTip();
+  epsOpen = true;
+  eSel = 0;
+  $("#etitle").textContent = channel.name;
+  $("#eps").classList.add("on");
+  window.stageLayout?.();
+  renderEpisodes();
+  if (!ltnFeedNews()) ltnFeedFetch("news").then(renderEpisodes).catch(() => {});
+}
+function closeEpisodes() {
+  if (!epsOpen) return;
+  epsOpen = false;
+  $("#eps").classList.remove("on");
+  defaultControls();
+}
+function moveEpisode(by, wrap) {
+  const count = eRows.length;
+  if (!count) return;
+  eSel = wrap ? (eSel + by + count) % count : Math.min(count - 1, Math.max(0, eSel + by));
+  renderEpisodes();
+}
+function episodesKey(key) {
+  if (key === "Tab") return true;
+  if (key === "ArrowUp" || key === "ArrowDown") moveEpisode(key === "ArrowUp" ? -1 : 1, true);
+  else if ((key === "Enter" || key === " ") && document.activeElement?.id !== "eclose") eRows[eSel]?.run();
+  else if (key === "Escape" || key === "Backspace" || key === "e" || key === "Enter" || key === " ") closeEpisodes();
+  else if (key === "f" || key === "F11") fullscreen();
+  else return false;
+  return true;
+}
+/** From the guide: watch the highlighted channel, then do `what` there. */
+function fromGuide(what) {
+  if (mode === "guide") watch(gCh);
+  what();
+}
+
 /* ---------- close question ---------- */
 let quitAsked = false;
 function askQuit() {
@@ -820,6 +920,9 @@ function mainKey(key) {
     case "-": case "_": nudgeVolume(-0.05); break;
     case "f": case "F11": fullscreen(); break;
     case "p": togglePlayerControls(); break;
+    case "e": fromGuide(openEpisodes); break;
+    case "r": fromGuide(startOver); break;
+    case "l": backToLive(); break;
     case "u": appOnly("updateCheck", () => bridge.updateCheck()); break;
     case "Escape": if (!back()) askQuit(); break;
     case "Backspace": back(); break;
@@ -835,7 +938,7 @@ addEventListener("keydown", (e) => {
   else if (quitAsked) quitKey(key);
   else if (!channels.length) return;
   else if (!started) begin();
-  else handled = settingsOpen ? settingsKey(key) : mainKey(key);
+  else handled = settingsOpen ? settingsKey(key) : epsOpen ? episodesKey(key) : mainKey(key);
   if (handled) e.preventDefault();
 });
 
@@ -844,7 +947,7 @@ addEventListener("keydown", (e) => {
 document.addEventListener("click", (e) => {
   if (update || quitAsked) return;
   if (!started) return begin();
-  if (PLATFORM.web || settingsOpen || mode !== "tv") return;
+  if (PLATFORM.web || settingsOpen || epsOpen || mode !== "tv") return;
   if (e.target.closest("#pchint, #upnext")) return;
   if (e.target.closest("#ltnpause")) return ltnTogglePause();
   openGuide();
@@ -855,6 +958,7 @@ if (!PLATFORM.web) {
     if (!started || update || quitAsked || !e.deltaY) return;
     const down = e.deltaY > 0;
     if (settingsOpen) { if (!sEdit) moveSetting(down ? 1 : -1, false); }
+    else if (epsOpen) moveEpisode(down ? 1 : -1, false);
     else if (mode === "guide") guideRows(down ? 1 : -1, true);
     else surf(down ? -1 : 1);
   }, { passive: true });
@@ -867,6 +971,9 @@ addEventListener("mousemove", () => {
 });
 $("#pchint").onclick = () => setPlayerControls(false);
 $("#sclose").onclick = closeSettings;
+$("#eclose").onclick = closeEpisodes;
+$("#geps").onclick = () => fromGuide(openEpisodes);
+$("#erows").addEventListener?.("wheel", (e) => e.preventDefault(), { passive: false });
 // the wheel moves the highlight (below); left to scroll the list as well, it would run ahead and leave the highlight out of sight
 $("#srows").addEventListener?.("wheel", (e) => e.preventDefault(), { passive: false });
 $("#qyes").onclick = quitNow;
@@ -881,7 +988,7 @@ function setAccounts(status) {
   acct = next;
   renderSettings();
   const kind = channels[tuned]?.kind;
-  if (started && (kind === "yt" || kind === "twitch")) tune(tuned, false); // the players must reload to pick up the login
+  if (started && (kind === "yt" || kind === "twitch")) retune(); // the players must reload to pick up the login
 }
 bridge.onAskQuit?.(askQuit);
 if (bridge.onUpdate) {

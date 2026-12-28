@@ -48,7 +48,10 @@ const CHROME = `</div>
     <button type="button" id="wfav" aria-pressed="false">Favorite</button>
     <button type="button" id="wfavonly">Favorites only</button>
     <button type="button" id="wpause" hidden>Pause news</button>
+    <button type="button" id="wover" hidden>Start over</button>
+    <button type="button" id="weps" aria-expanded="false" aria-controls="wepslist" hidden>Episodes</button>
   </div>
+  <div id="wepslist" role="group" aria-label="Episodes" hidden></div>
   <nav id="weblist" aria-label="Channels"></nav>
   <footer>
     <a href="${SITE}/terms/" target="_blank" rel="noopener noreferrer">Terms of Service</a>

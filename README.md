@@ -31,6 +31,8 @@ Up/Down channel, 0-9 go to a channel, **Enter** or **G** guide, **H** favorite, 
 
 **Player controls:** the video normally ignores the mouse, so the wheel still changes channel and a double-click still toggles fullscreen. Press **P** (or Settings, Player controls) to use YouTube's or Twitch's own player, for example to skip an ad or follow a link. **P**, **Esc** or the bar at the bottom returns to TV and starts playback again.
 
+**Start over and episodes:** on a channel with a schedule, **R** plays the current programme from the beginning and **E** lists recent episodes (also the button in the guide). **L** returns to live, as does reaching the end of the video.
+
 **Advertise or join:** Settings has **Advertise with us** and **Join LTN TV**. Both open a form on tv.lovethynerd.com in your web browser.
 
 In the guide: arrows move, PgUp/PgDn jump five channels, **N** returns to now, Enter watches.

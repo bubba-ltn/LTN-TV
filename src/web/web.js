@@ -6,6 +6,46 @@
   const list = el("weblist"), rows = new Map(); // channel id -> its button
   let listSig = "", room = null;
 
+  // Start over and recent episodes: listed under the buttons, never over the player.
+  let epsShown = false, epsSig = "", epsFor = "";
+  function renderEpisodes() {
+    const found = ltnEpisodes(channels[tuned]), over = el("wover"), more = el("weps"), box = el("wepslist");
+    over.hidden = !ytDemand && !found?.current;
+    put(over, ytDemand ? "Back to live" : "Start over");
+    more.hidden = !found;
+    if (channels[tuned].id !== epsFor) { epsFor = channels[tuned].id; epsShown = false; } // the list closes on a change of channel
+    const open = epsShown && !!found;
+    more.setAttribute("aria-expanded", open);
+    box.hidden = !open;
+    const items = open ? found.list : [], sig = open ? channels[tuned].id + found.heading + items.map((v) => v.id).join() : "";
+    if (sig === epsSig) return;
+    epsSig = sig;
+    const focused = box.contains(document.activeElement) ? document.activeElement.dataset.id : "";
+    box.textContent = "";
+    if (!open) return;
+    const head = document.createElement("h2");
+    head.textContent = items.length ? found.heading : "No episodes to show just now.";
+    box.append(head);
+    for (const video of items) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = video.title;
+      b.dataset.id = video.id;
+      b.onclick = () => { epsShown = false; ltnPlayDemand(video); render(); el("wover").focus({ preventScroll: true }); el("screen").scrollIntoView({ block: "nearest" }); };
+      box.append(b);
+      if (video.id === focused) b.focus({ preventScroll: true });
+    }
+  }
+  function toggleEpisodes() {
+    epsShown = !epsShown;
+    if (epsShown && !ltnFeedNews()) ltnFeedFetch("news").then(render).catch(() => {});
+    render();
+  }
+  function overOrLive() {
+    if (ytDemand) backToLive(); else startOver();
+    render();
+  }
+
   const go = (i) => { if (!started) begin(); select(i); render(); };
   function step(d) { if (!started) return begin(); surf(d); render(); }
 
@@ -29,12 +69,13 @@
   function render() {
     if (!channels.length) return;
     renderControls();
+    renderEpisodes();
     const now = Date.now() / 1000, ch = channels[tuned], line = nowLine(ch, now);
     const screen = el("brk").classList.contains("on") ? "break" : el("yt").classList.contains("on") ? "yt" : el("tw").classList.contains("on") ? "tw" : el("ltn").classList.contains("on") ? "news" : "";
     if (document.body.dataset.screen !== screen) document.body.dataset.screen = screen;
     put(el("webchannel"), ch.num + "  " + ch.name);
     put(el("webtitle"), line.t || "");
-    put(el("webnext"), line.n && ch.kind !== "twitch" ? "Next: " + line.n.replace(/^Up next: /, "") : line.n || "");
+    put(el("webnext"), line.demand ? "Watching from the start" : line.n && ch.kind !== "twitch" ? "Next: " + line.n.replace(/^Up next: /, "") : line.n || "");
     const msg = el("msg").style.display === "flex" ? el("msg").textContent : "";
     const none = S.favOnly && !channels.some((c) => isFav(c.id)) ? "No favorites yet, so every channel is listed. Use the Favorite button to add this one." : "";
     put(el("webstatus"), msg || (el("bars").style.display === "flex" ? "Loading channel..." : none));
@@ -59,6 +100,8 @@
   el("wnext").onclick = () => step(1);
   el("wmute").onclick = () => { toggleMute(); render(); };
   el("wcc").onclick = captions;
+  el("wover").onclick = overOrLive;
+  el("weps").onclick = toggleEpisodes;
   el("wfull").onclick = () => window.bw.fullscreen();
   el("wfull").hidden = !document.fullscreenEnabled; // iPhone: the player's own full-screen button is the way
   el("wfav").onclick = () => { toggleFav(channels[tuned] && channels[tuned].id); render(); };
@@ -128,6 +171,9 @@
     if (/^[0-9]$/.test(k)) typeDigit(k);
     else if (k === "m" || k === "M") toggleMute();
     else if (k === "c" || k === "C") captions();
+    else if (k === "e" || k === "E") toggleEpisodes();
+    else if (k === "r" || k === "R") startOver();
+    else if (k === "l" || k === "L") backToLive();
     else if (k === "f" || k === "F") window.bw.fullscreen();
     else if (free && (k === "ArrowUp" || k === "ArrowDown")) step(k === "ArrowUp" ? 1 : -1);
     else return;
