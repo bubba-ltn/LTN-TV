@@ -21,7 +21,7 @@ function swap(text, from, to) {
 }
 
 const csp = (api) => "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src " + api
-  + "; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.twitch.tv; object-src 'none'; base-uri 'none'; form-action 'none'";
+  + "; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.twitch.tv; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'";
 
 const meta = (title) => `<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -34,7 +34,17 @@ const meta = (title) => `<meta name="viewport" content="width=device-width, init
 <meta property="og:image" content="${SITE}/assets/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#140e29">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LTN TV">
 <title>${title}</title>`;
+
+// Added to a phone's home screen, the player opens on its own, without the browser's bars.
+const MANIFEST = JSON.stringify({ name: "LTN TV", short_name: "LTN TV", description: DESCRIPTION, start_url: "./", scope: "./", display: "standalone", background_color: "#140e29", theme_color: "#140e29",
+  icons: [{ src: "icon-192.png", sizes: "192x192", type: "image/png" }, { src: "icon.png", sizes: "512x512", type: "image/png" }] }) + "\n";
 
 // What a browser needs that the app does not: a way to these by touch, as there may be no keyboard.
 const ICON = (d) => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -45,6 +55,7 @@ const TOUCHBAR = `<nav id="touchbar" aria-label="TV controls">
   ${key("tguide", "Guide", '<path d="M4 6h16M4 12h16M4 18h16"/>')}
   ${key("tmute", "Mute", '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>')}
   ${key("tplayer", "Controls", '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>')}
+  ${key("tfull", "Full", '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>').replace('id="tfull"', 'id="tfull" aria-label="Full screen" hidden')}
 </nav>`;
 const BUTTONS = `  <button type="button" id="wpc">Player Controls (P)</button>
         <button type="button" id="wsettings">Settings (S)</button>
@@ -76,6 +87,7 @@ function agreePage() {
   h = h.replace(/ data-doc="\w+"/g, ' target="_blank" rel="noopener noreferrer"');
   h = swap(h, ">Quit</button>", ">No thanks</button>");
   h = swap(h, "Arrow keys or Tab move. Enter chooses. Links open in your web browser.", "Links open in a new tab.");
+  h = swap(h, "base-uri 'none'; form-action", "manifest-src 'self'; base-uri 'none'; form-action");
   return swap(h, '<script src="agree.js"></script>', '<script src="config.js"></script>\n<script src="agree.js"></script>');
 }
 
@@ -86,6 +98,7 @@ function build({ out = path.join(ROOT, "web-dist", "watch"), api = API } = {}) {
     "index.html": agreePage(),
     "tv.html": playerPage(api),
     "config.js": "window.LTN_WEB = " + JSON.stringify({ api, terms: TERMS_VERSION }) + ";\n",
+    "manifest.webmanifest": MANIFEST,
     ".htaccess": read("web", "htaccess").replace("__CSP__", () => csp(api)),
   };
   for (const f of ["platform.js", "agree.js", "web.js", "web.css"]) files[f] = read("web", f);
@@ -101,6 +114,7 @@ function build({ out = path.join(ROOT, "web-dist", "watch"), api = API } = {}) {
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(out, name), text);
   fs.copyFileSync(path.join(SRC, "renderer", "ltn-wordmark.png"), path.join(out, "ltn-wordmark.png"));
   fs.copyFileSync(path.join(SRC, "icon.png"), path.join(out, "icon.png"));
+  for (const f of ["icon-180.png", "icon-192.png"]) fs.copyFileSync(path.join(SRC, "web", f), path.join(out, f));
   fs.copyFileSync(path.join(SRC, "renderer", "bg.webp"), path.join(out, "bg.webp"));
   fs.copyFileSync(path.join(SRC, "renderer", "bible.svg"), path.join(out, "bible.svg"));
   fs.copyFileSync(path.join(SRC, "renderer", "news.svg"), path.join(out, "news.svg"));
@@ -110,7 +124,7 @@ function build({ out = path.join(ROOT, "web-dist", "watch"), api = API } = {}) {
 
 /** Local preview only: this computer, this folder, at /watch/. */
 function serve(dir, port) {
-  const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml" };
+  const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json" };
   return http.createServer((req, res) => {
     const url = new URL(req.url, "http://localhost").pathname;
     if (url === "/watch" || url === "/") return res.writeHead(302, { Location: "/watch/" }).end();
