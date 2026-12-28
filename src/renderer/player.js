@@ -1043,8 +1043,14 @@ function firstRunTip() {
   setTimeout(hideTip, 30000);
 }
 function hideTip() { $("#ltntip")?.classList.remove("on"); }
+/** A link can name the channel to open on: #ch=7. In a browser only; the app is never opened with one. */
+function askedIndex() {
+  const m = /^#ch=(\d{1,3})$/.exec(globalThis.location?.hash || "");
+  return m ? channels.findIndex((c) => c.num === Number(m[1])) : -1;
+}
 function startIndex() {
-  let found = S.startChannel ? channels.findIndex((c) => c.num === S.startChannel) : -1;
+  let found = askedIndex();
+  if (found < 0 && S.startChannel) found = channels.findIndex((c) => c.num === S.startChannel);
   if (found < 0) try {
     const last = localStorage.getItem("bw-last");
     found = channels.findIndex((c) => c.id === last);
@@ -1055,6 +1061,8 @@ function begin() {
   if (started || !channels.length) return;
   started = true;
   $("#start").style.display = "none";
+  const asked = askedIndex(); // looked up again: the server's channel list may have arrived since start-up
+  if (asked >= 0) { tuned = asked; history.replaceState(null, "", location.pathname + location.search); } // used once, so a reload keeps your own channel
   tune(tuned);
   firstRunTip();
   bridge.accountStatus?.().then(setAccounts).catch(() => {});

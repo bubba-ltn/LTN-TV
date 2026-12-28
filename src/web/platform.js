@@ -25,7 +25,7 @@ const PLATFORM = {
 const LTN_SITE = "https://tv.lovethynerd.com";
 
 const webAgreed = () => { try { return JSON.parse(localStorage.getItem("ltn-agreed")).v >= LTN_WEB.terms; } catch { return false; } };
-if (!webAgreed()) location.replace("./"); // the agreement screen comes first; until then feed() below also refuses
+if (!webAgreed()) location.replace("./" + (location.hash || "")); // the agreement screen comes first; until then feed() below also refuses
 
 // Withdrawn in another tab, or come back to with the Back button: stop the players, forget what this tab may have saved since, and leave.
 const webStop = () => {
