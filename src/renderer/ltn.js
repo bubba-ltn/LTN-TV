@@ -7,7 +7,7 @@
 // live, and the news is read from YouTube's RSS feeds and lovethynerd.com. YouTube's ordinary web pages are never read.
 // Loaded before player.js; everything here is used at run time, after player.js has defined the helpers ($, channels, flash, clock, ...).
 const LTN = {
-  numLatest: 1, numBible: 2, numTwitch: 3, // channel numbers: LTN News, LTN Daily Audio Bible, LTN Plays Games; the shows follow from 4
+  numLatest: 1, numBible: 2, numLong: 3, numTwitch: 4, // channel numbers: LTN News, LTN Daily Audio Bible, LTN Long Play, LTN Plays Games; the shows follow from 5
   remote: true, // read the admin backend's public /config.json (the address is in feeds.js); false = built-in lineup only
   twitch: "lovethynerd",
   // Spotify playlists listed on LTN NEWS: [id, title], in the order the profile page shows them (open.spotify.com/user/${user}/playlists). Spotify has no
@@ -79,6 +79,7 @@ const LTN = {
     ["3V9EZa4920yOQw0zMvv3qw","Christian Love Mix"],
     ["5WGKrW7Htpd8b6CDzkVcQM","Christian Sorrow Mix"],
   ] },
+  longPlayId: "UCltnLongPlay00000000000", // not a YouTube channel: the feed's timeline of LTN Plays Games videos over 90 minutes (the server's LONG_PLAY)
   playsId: "UC8eB_7RaI0sKhVbo8abjhEw", // the LTN Plays channel (@LTNPlaysGames / @LoveThyNerd): LTN TWITCH shows what it is playing while we are not live
   // The stream schedule, weekly, in this time zone. day: 0 = Sunday ... 6 = Saturday. Twitch only gives its schedule to apps with a key, so it is kept here.
   schedule: { tz: "America/Chicago", slots: [
@@ -120,6 +121,8 @@ function injectLtnChannels() {
   ltnAdd({ id: "ltn-latest", num: ltnFree(LTN.numLatest), name: "LTN NEWS", kind: "ltn", blurb: "LTN News: who is live, plus the newest from Twitch, the website and every YouTube show." });
   ltnAdd({ id: "ltn-twitch", num: ltnFree(LTN.numTwitch), name: "LTN PLAYS GAMES", kind: "twitch", blurb: "twitch.tv/" + LTN.twitch + ": the live stream when we are on, and the LTN Plays Games channel on shuffle when we are not." });
   ltnAdd({ id: "ltn-bible", num: ltnFree(LTN.numBible), name: "LTN DAILY BIBLE", kind: "yt", yt: { list: LTN.bible.playlist, first: LTN.bible.first, wall: false }, blurb: "The LTN Daily Audio Bible playlist, played through in order." });
+  // without the server's timeline it has only the whole uploads list to play
+  ltnAdd({ id: "ltn-longplay", num: ltnFree(LTN.numLong), name: "LTN LONG PLAY", kind: "yt", ytid: LTN.longPlayId, twitch: [], grp: "LTN", yt: { list: "UULF" + LTN.playsId.slice(2), sched: true, wall: true }, blurb: "The long ones from LTN Plays Games: videos over an hour and a half." });
   ltnInjectShows();
   channels.sort((a, b) => a.num - b.num);
 }
@@ -690,6 +693,32 @@ async function ltnGetSchedule(ch) {
 
 /* ---------- YouTube channels and the Daily Bible: YouTube's embedded player ---------- */
 let ytJumpVid = "", ytRecent = [];
+let ytStalled = false; // a player had to be loaded again because it never reported: netCheck() (player.js) says so
+/* The Daily Audio Bible carries on where this PC or browser left off, and starts over at 10:00 a.m. Central time each day. The place is kept
+   here only, and no longer than that. */
+const BIBLE_KEY = "ltn-bible-at";
+const bibleClock = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" });
+/** The date in Central time whose 10 a.m. was the last one to pass. */
+function bibleDay(now = Date.now()) {
+  const p = Object.fromEntries(bibleClock.formatToParts(now).map((x) => [x.type, x.value]));
+  return new Date(Date.UTC(+p.year, p.month - 1, p.day - (+p.hour < 10 ? 1 : 0))).toISOString().slice(0, 10);
+}
+function bibleSave(day) { // day: the one the player was loaded on
+  const id = ytInfo.videoData?.video_id, at = ytInfo.currentTime;
+  if (ytInfo.playerState !== 1 || !/^[\w-]{11}$/.test(id || "") || !(at >= 0)) return;
+  const kept = bibleResume();
+  if (kept && kept.id === id && at < 30 && kept.at > 60) return; // an advert can report its own short time under the programme's id
+  try { localStorage.setItem(BIBLE_KEY, JSON.stringify({ id, at: Math.floor(at), day })); } catch { /* storage blocked */ }
+}
+function bibleResume() {
+  try {
+    const s = JSON.parse(localStorage.getItem(BIBLE_KEY));
+    if (/^[\w-]{11}$/.test(s.id) && Number.isFinite(s.at) && s.at >= 0 && s.day === bibleDay()) return s;
+    localStorage.removeItem(BIBLE_KEY);
+  } catch { /* none yet */ }
+  return null;
+}
+bibleResume(); // at every start, so an old place is dropped even if the channel is never chosen again
 let ytInfo = {}, ytListenTimer = null, ytPos = 0, twPlayer = null, ytLastVid = "", ytWant = -1, ytVidAtCmd = "";
 const ytEmbed = (path) => "https://www." + (acct.youtube ? "youtube.com" : "youtube-nocookie.com") + "/embed/" + path + (path.includes("?") ? "&" : "?") + "autoplay=1&loop=1&controls=" + PLATFORM.controls + "&disablekb=1&modestbranding=1&rel=0&iv_load_policy=3&fs=" + PLATFORM.fs + "&playsinline=1&cc_load_policy=" + (S.captions ? 1 : 0) + "&enablejsapi=1" + PLATFORM.embedExtra;
 function ytCmd(func, args) {
@@ -769,7 +798,7 @@ function ytReveal(f) {
 }
 function playYt(ch, gen, owner) { // owner: the channel being watched, when it is borrowing this one's programme
   loadingOn(false);
-  ytInfo = {}; ytPos = 0; ytWant = -1; ytVidAtCmd = ""; ytJumpVid = ""; ytRecent = []; ytSteady = 0; ytCorrected = 0;
+  ytStalled = false; ytInfo = {}; ytPos = 0; ytWant = -1; ytVidAtCmd = ""; ytJumpVid = ""; ytRecent = []; ytSteady = 0; ytCorrected = 0;
   ltnTunedLive = isLive(ch); ltnTunedSig = ltnSig(owner || ch);
   clearInterval(ytCtl); ytCtl = null; ytSched = null; ytSchedActive = false; ytPending = false; ytPlain = null;
   delete ltnHeld[ch.ytid]; // tuning is a moment at which a channel may change schedules
@@ -798,11 +827,21 @@ function ytLegacy(ch, gen) { // the plain playlist: the Daily Bible, or a show w
   brkHide();
   clearInterval(ytCtl);
   ytSched = null; ytSchedActive = false; ytPlain = ch; ytPos = 0; ytWant = -1;
-  const src = ytEmbed(ch.yt.first ? ch.yt.first + "?list=" + ch.yt.list : "videoseries?list=" + ch.yt.list);
-  const load = () => { ytLoadAt = Date.now(); ytPos = 0; ytShow(src, gen); };
+  let day = "";
+  const load = () => {
+    day = bibleDay();
+    const resume = ch.id === "ltn-bible" ? bibleResume() : null, first = resume ? resume.id : ch.yt.first;
+    const src = ytEmbed(first ? first + "?list=" + ch.yt.list + (resume ? "&start=" + resume.at : "") : "videoseries?list=" + ch.yt.list);
+    ytLoadAt = Date.now(); ytPos = 0; ytShow(src, gen);
+  };
   load();
   ytCtl = setInterval(() => { // a player that never reported (no connection, say) is loaded again, or replaced by the schedule if that has arrived
+    if (ch.id === "ltn-bible" && gen === tuneGen) {
+      if (day !== bibleDay()) return load(); // 10 a.m. Central: from the first video again
+      bibleSave(day);
+    }
     if (gen !== tuneGen || ytPlain !== ch || ytInfo.currentTime != null || Date.now() - ytLoadAt <= 20000) return;
+    ytStalled = true;
     if (ch.yt.sched && ltnSchedNow(ch.ytid)) return tune(tuned, false);
     load();
   }, 1000);
@@ -858,7 +897,7 @@ function ytTick(ch, gen) {
   const a = schedAt(ytSched, Date.now() / 1000), w = ytWanted(a), cur = ytInfo.videoData && ytInfo.videoData.video_id, since = Date.now() - ytLoadAt;
   const load = () => { ytLoadAt = Date.now(); ytCmd("loadVideoById", [w.id, Math.floor(w.offset)]); };
   if (cur == null || ytInfo.currentTime == null) { // the player has not reported anything: after a while, load it again
-    if (since > 20000) { ytLoadAt = Date.now(); ytShow(ytEmbed(w.id + "?start=" + Math.floor(w.offset)), gen); }
+    if (since > 20000) { ytStalled = true; ytLoadAt = Date.now(); ytShow(ytEmbed(w.id + "?start=" + Math.floor(w.offset)), gen); }
     return;
   }
   if (cur !== w.id) { // the next programme has started (or the player is on something else): go to it, part-way in if need be
@@ -879,6 +918,10 @@ function ytTick(ch, gen) {
 function ytOnError() {
   const cur = ytInfo.videoData && ytInfo.videoData.video_id;
   if (ytSchedActive && ytSched && cur) ytBad.add(cur);
+  else if (ytPlain) { // a plain playlist moves on past it, and the Bible does not come back to it
+    if (ytPlain.id === "ltn-bible") try { localStorage.removeItem(BIBLE_KEY); } catch { /* storage blocked */ }
+    ytCmd("nextVideo");
+  }
 }
 // a show channel is "already on": pick the programme from the wall clock so everyone sees the same thing, and join part-way in
 const ytHash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -920,7 +963,7 @@ addEventListener("message", (e) => {
   if (d && d.event === "onError") ytOnError();
   if (d && (d.event === "infoDelivery" || d.event === "initialDelivery") && d.info) {
     Object.assign(ytInfo, d.info);
-    if (d.info.currentTime != null) ytLoad.heard = true;
+    if (d.info.currentTime != null) { ytLoad.heard = true; ytStalled = false; }
     if (d.info.videoData) {
       ytInfo.videoData = { ...(ytInfo.videoData || {}), ...d.info.videoData };
       const vid = d.info.videoData.video_id;

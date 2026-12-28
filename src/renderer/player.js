@@ -41,6 +41,21 @@ function applySettings() {
 }
 
 /* ---------- messages and banner ---------- */
+let netShown = ""; // the trouble being reported, if any
+function netCheck() {
+  const kind = channels[tuned]?.kind;
+  let text = "";
+  if (started && !away && kind && kind !== "ltn") {
+    if (!navigator.onLine) text = "NO INTERNET CONNECTION";
+    else if (ytStalled && $("#yt").classList.contains("on") && ytInfo.currentTime == null) text = "THIS VIDEO IS NOT LOADING. TRYING AGAIN...";
+  }
+  if (text) { if ($("#msg").textContent !== text) showMsg(text); }
+  else if (netShown && $("#msg").textContent === netShown) showMsg("");
+  netShown = text;
+}
+setInterval(netCheck, 2000);
+addEventListener("offline", netCheck);
+addEventListener("online", () => { netCheck(); if (started && channels[tuned]?.kind !== "ltn") tune(tuned, false); });
 let msgTimer = null, bannerTimer = null;
 function showMsg(text) {
   clearTimeout(msgTimer);
@@ -105,6 +120,11 @@ function toggleMute() {
   setS({ muteWindow: !S.muteWindow });
   flash(S.muteWindow ? "MUTE" : volumeText());
 }
+function toggleCaptions() {
+  setS({ captions: !S.captions });
+  if (S.captions) ytCmd("loadModule", ["captions"]); else ytNoCaptions();
+  flash(S.captions ? "CAPTIONS ON" : "CAPTIONS OFF");
+}
 function fullscreen() {
   if (bridge.fullscreen) return bridge.fullscreen();
   if (document.fullscreenElement) document.exitFullscreen();
@@ -128,6 +148,7 @@ function tune(index, showBanner = true) {
   const count = channels.length;
   if (!count) return;
   tuned = ((index % count) + count) % count;
+  if (away) return; // out of sight: it is tuned when the window comes back
   const gen = ++tuneGen, channel = channels[tuned];
   try { localStorage.setItem("bw-last", channel.id); } catch { /* storage blocked */ }
   setPlayerControls(false, false);
@@ -138,8 +159,20 @@ function tune(index, showBanner = true) {
   const play = { ltn: playLtn, yt: playYt, twitch: playTwitch }[channel.kind];
   if (play) play(channel, gen);
   if (showBanner) banner();
+  defaultControls();
   renderGuide();
   requestPreview();
+}
+let away = false; // minimized or in the tray
+function setAway(next) {
+  if (next === away) return;
+  away = next;
+  if (!started) return;
+  if (!away) return tune(tuned, false);
+  ++tuneGen; // whatever was on its way is dropped
+  setPlayerControls(false, false);
+  ltnStop();
+  showMsg("");
 }
 /** Is the tuned channel still on screen or on its way? (A Twitch player that never loaded is not: choosing it again tries again.) */
 function onAir() {
@@ -152,6 +185,7 @@ function select(index) {
   if (index !== tuned || !onAir()) return tune(index);
   setPlayerControls(false);
   banner();
+  defaultControls();
   renderGuide();
 }
 function surf(dir) {
@@ -205,6 +239,10 @@ function setPlayerControls(on, resume = true) {
   document.dispatchEvent(new Event("playercontrols"));
 }
 function togglePlayerControls() { setPlayerControls(!inPlayerControls()); }
+/** The Daily Audio Bible, and only it, starts with player controls on. */
+function defaultControls() {
+  if (mode === "tv" && !settingsOpen && !inPlayerControls() && channels[tuned]?.id === "ltn-bible" && playerUp()) setPlayerControls(true);
+}
 
 /* ---------- guide ---------- */
 const SPAN = 7200, HALF_HOUR = 1800;
@@ -276,6 +314,7 @@ function closeGuide(changing = false) { // changing: another channel follows, so
   document.body.classList.remove("gmode");
   $("#guide").classList.remove("on");
   clearPreview();
+  if (!changing) defaultControls();
 }
 let guideFade = null;
 function endGuideFade() {
@@ -300,9 +339,10 @@ function guideLogo(channel) {
     img.src = src;
     return img;
   };
-  if (channel.kind === "ltn" || channel.id === "ltn-bible") {
-    slot.classList.add("own"); // LTN's own two have their own marks; the name is on the button and the picture
-    slot.append(picture(channel.id === "ltn-bible" ? "bible.svg" : "news.svg"));
+  const mark = channel.kind === "ltn" ? "news.svg" : { "ltn-bible": "bible.svg", "ltn-longplay": "longplay.svg" }[channel.id];
+  if (mark) {
+    slot.classList.add("own"); // LTN's own have their own marks; the name is on the button and the picture
+    slot.append(picture(mark));
     return slot;
   }
   const ytid = channel.ytid || (channel.kind === "twitch" ? LTN.playsId : "");
@@ -489,7 +529,8 @@ function requestPreview() {
 /* ---------- settings menu ---------- */
 let sSel = 0, sTop = 0, sEdit = null; // highlighted row, first row drawn, and the text being edited
 const onOff = (value) => (value ? "ON" : "OFF");
-const toggleRow = (label, key) => ({ l: label, v: onOff(S[key]), tog: () => setS({ [key]: !S[key] }) });
+// flip: an on/off switch, which Left and Right may also change. Rows without it do something (sign in or out, open, close), so only Enter runs them.
+const toggleRow = (label, key) => ({ l: label, v: onOff(S[key]), flip: true, tog: () => setS({ [key]: !S[key] }) });
 
 function accountRow(label, service) {
   const name = service.toUpperCase();
@@ -538,6 +579,7 @@ function settingRows() {
   return [
     { l: "VOLUME", v: Math.round(S.volume * 100) + "%", step: (dir) => nudgeVolume(dir * 0.05) },
     toggleRow("MUTE WINDOW", "muteWindow"),
+    { l: "CAPTIONS (C)", v: onOff(S.captions), flip: true, tog: () => toggleCaptions() },
     { l: "PLAYER CONTROLS (P)", v: "SKIP AD, LINKS", tog: () => { closeSettings(); setPlayerControls(true); } },
     toggleRow("COMING UP BAR", "comingUp"),
     toggleRow("FULLSCREEN AT START", "startFullscreen"),
@@ -548,8 +590,8 @@ function settingRows() {
     accountRow("YOUTUBE ACCOUNT", "youtube"),
     { ...toggleRow("SIGN OUT ON CLOSE", "signOutOnExit"), account: true },
     startChannelRow(),
-    { l: "FAVORITES ONLY", v: onOff(S.favOnly) + "  " + (saved ? "(" + saved + " SAVED)" : "(NONE SAVED: ALL SHOWN)"), tog: () => toggleFavOnly() },
-    { l: "FAVORITE THIS CHANNEL", v: channel && isFav(channel.id) ? "★ YES" : "NO", tog: () => toggleFav(channel?.id) },
+    { l: "FAVORITES ONLY", v: onOff(S.favOnly) + "  " + (saved ? "(" + saved + " SAVED)" : "(NONE SAVED: ALL SHOWN)"), flip: true, tog: () => toggleFavOnly() },
+    { l: "FAVORITE THIS CHANNEL", v: channel && isFav(channel.id) ? "★ YES" : "NO", flip: true, tog: () => toggleFav(channel?.id) },
     spotifyRow(),
     { l: "ADVERTISE WITH US", v: "OPENS BROWSER", link: true, tog: () => appOnly("openPage", () => bridge.openPage("advertise")) },
     { l: "JOIN LTN TV", v: "OPENS BROWSER", link: true, tog: () => appOnly("openPage", () => bridge.openPage("join")) },
@@ -561,7 +603,7 @@ function settingRows() {
   ];
 }
 
-/** dir 0 is Enter or a click; -1 and 1 are Left and Right, which never open the browser. */
+/** dir 0 is Enter or a click; -1 and 1 are Left and Right, which only change a value. */
 function settingAct(dir) {
   const row = settingRows()[sSel];
   if (!row) return;
@@ -569,7 +611,7 @@ function settingAct(dir) {
     if (row.edit) sEdit = { ...row.edit, box: null };
     else if (row.tog) row.tog();
   } else if (row.step) row.step(dir);
-  else if (row.tog && !row.link) row.tog();
+  else if (row.flip) row.tog();
   renderSettings();
 }
 
@@ -643,6 +685,7 @@ function closeSettings() {
   settingsOpen = false;
   sEdit = null;
   $("#settings").classList.remove("on");
+  defaultControls();
 }
 
 /* ---------- close question ---------- */
@@ -657,6 +700,7 @@ function askQuit() {
 function dismissQuit() {
   quitAsked = false;
   $("#quit").classList.remove("on");
+  defaultControls();
 }
 function quitNow() {
   if (bridge.quit) bridge.quit();
@@ -751,6 +795,7 @@ function mainKey(key) {
     case "v": toggleFavOnly(); break;
     case "i": banner(); break;
     case "m": toggleMute(); break;
+    case "c": toggleCaptions(); break;
     case "+": case "=": nudgeVolume(0.05); break;
     case "-": case "_": nudgeVolume(-0.05); break;
     case "f": case "F11": fullscreen(); break;
@@ -817,6 +862,7 @@ function setAccounts(status) {
 }
 bridge.onAskQuit?.(askQuit);
 if (bridge.onUpdate) {
+  bridge.onUpdate("away", setAway);
   bridge.onUpdate("update-available", offerUpdate);
   bridge.onUpdate("update-progress", (percent) => { $("#ubar i").style.width = Math.min(100, Math.max(0, Number(percent) || 0)) + "%"; });
   bridge.onUpdate("update-failed", updateFailed);
