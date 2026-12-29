@@ -37,7 +37,7 @@ test("the player page runs the app's own screens, and a policy that allows only 
   assert.match(h, /script-src 'self';/);
   assert.match(h, /connect-src https:\/\/ltn-tv-admin\.ltn-tv-admin\.workers\.dev;/);
   assert.doesNotMatch(h, /content="[^"]*\*/);
-  for (const id of ["guide", "banner", "settings", "eps", "upnext", "wpc", "wsettings", "wclose"]) assert.ok(h.includes('id="' + id + '"'), id);
+  for (const id of ["guide", "banner", "settings", "eps", "upnext", "wpc", "wsettings", "wclose", "touchbar", "teps", "tplayer", "tsettings", "tfav"]) assert.ok(h.includes('id="' + id + '"'), id);
 });
 
 test("the browser page starts with its player locked, and offers player controls", () => {

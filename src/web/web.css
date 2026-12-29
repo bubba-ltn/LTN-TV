@@ -103,46 +103,49 @@ body.web.tight :is(#nextlive, #msg, #digits, #banner, #upnext) { visibility: hid
 /* iOS only sends a tap on the bare page as a click where the pointer says it can be clicked */
 @media (hover: none) { body.web { cursor: pointer; } }
 
-/* a finger: the TV's buttons along the bottom. The player is kept above them (stage.js), never under */
-#touchbar, #fsnote { display: none; }
-@media (pointer: coarse) {
-  body.web { --bar: 72px; }
-  body.web #touchbar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; position: fixed; z-index: 60; left: 0; right: 0; bottom: 0; height: var(--bar); padding: 6px 8px 8px; background: rgba(10, 5, 34, .92); pointer-events: auto; }
-  body.web #touchbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 56px; padding: 0; border: 1px solid rgba(255, 255, 255, .28); border-radius: 12px; background: rgba(255, 255, 255, .1); color: #fff; font: 700 12px/1.2 system-ui, sans-serif; white-space: nowrap; }
-  body.web #touchbar button:active { background: rgba(255, 255, 255, .28); }
-  body.web #touchbar button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-  body.web #touchbar button.off { border-color: var(--cyan); color: var(--cyan); }
-  body.web:has(:is(#guide, #settings, #eps, #quit, #upd).on) #touchbar, body.web.pc #touchbar, body.web.tight #touchbar { display: none; }
-  body.web #banner, body.web #upnext, body.web #pchint { bottom: calc(var(--bar) + 8px); }
-  body.web #bhint { display: none; } /* a key to press */
-  /* how to get full screen where the button cannot: in the banner's place, under the player, never over it */
-  body.web #fsnote.on { display: flex; align-items: center; gap: 12px; position: fixed; z-index: 55; left: 8px; right: 8px; bottom: calc(var(--bar) + 8px); padding: 10px 12px; border: 2px solid var(--cyan); border-radius: 12px; background: #0a0522; color: #fff; font: 600 15px/1.35 system-ui, sans-serif; pointer-events: auto; }
-  body.web #fsnote p { flex: 1; margin: 0; }
-  body.web #fsok { min-width: 56px; min-height: 44px; border: 1px solid #fff; border-radius: 10px; background: transparent; color: #fff; font: inherit; white-space: nowrap; }
-  body.web #fsok:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-  body.web:has(#fsnote.on) :is(#banner, #upnext) { display: none; }
-  body.web:has(:is(#guide, #settings, #eps, #quit, #upd).on) #fsnote, body.web.pc #fsnote { display: none; }
-  body.web #ltn, body.web #brk { padding-bottom: calc(var(--bar) + 12px); }
+/* phones and tablets: the video and the guide together, always. Upright the video is on top; on its side it is on the left. Four buttons
+   run along the bottom. Nothing is placed over the video. */
+#touchbar { display: none; }
+body.web.pin { --bar: 72px; --vw: 100vw; --vh: max(200px, 56.25vw); --vt: 0px; --gx: 0px; --gy: var(--vh); }
+body.web.pin:has(#tw.on iframe) { --vh: max(300px, 56.25vw); }
+@media (orientation: landscape) {
+  body.web.pin { --vw: max(356px, 52vw); --vh: max(200px, min(calc(var(--vw) * 9 / 16), calc(100dvh - var(--bar)))); --vt: max(0px, calc((100dvh - var(--bar) - var(--vh)) / 2)); --gx: var(--vw); --gy: 0px; }
+  body.web.pin:has(#tw.on iframe) { --vw: max(400px, 52vw); --vh: 300px; }
 }
-@media (pointer: coarse) and (orientation: portrait) {
-  body.web #gbtns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } /* four equal buttons, not three and one */
-  body.web #gbtns [hidden] { display: none; }
-}
-@media (pointer: coarse) and (max-width: 359px) {
-  body.web #touchbar { gap: 4px; padding-left: 6px; padding-right: 6px; }
-  body.web #touchbar button { font-size: 11px; }
-}
-/* a phone on its side: a lower bar and a one-line banner, so the player keeps the 200 YouTube asks for */
-@media (pointer: coarse) and (orientation: landscape) and (max-height: 420px) {
-  body.web { --bar: 56px; }
-  body.web #touchbar { padding: 4px 8px; }
-  body.web #touchbar button { min-height: 48px; flex-direction: row; gap: 6px; }
-  body.web #banner { flex-wrap: nowrap; gap: 12px; padding: 2px 12px; white-space: nowrap; }
-  body.web #bnum { font-size: 24px; }
-  body.web #bmain { min-width: 0; overflow: hidden; }
-  body.web #bnext { display: none; }
-  body.web:has(#fsnote.on) #touchbar { display: none; } /* too short for both: OK brings the buttons back */
-  body.web #fsnote.on { bottom: 8px; padding: 4px 10px; font-size: 14px; }
+body.web.pin :is(#yt, #tw, #ltn, #brk, #bars) { position: fixed; top: var(--vt); left: 0; right: auto; bottom: auto; width: var(--vw); height: var(--vh); border-radius: 0; z-index: 69; }
+body.web.pin :is(#yt, #tw) { z-index: 70; }
+body.web.pin #ltn { visibility: visible; transition: none; } /* LTN News has no video: its page takes the video's place */
+body.web.pin :is(#guide, #settings, #eps) { padding: calc(var(--gy) + 6px) 8px calc(var(--bar) + 4px) calc(var(--gx) + 8px); gap: 6px; }
+body.web.pin :is(#banner, #upnext, #nextlive, #ltntip, #digits, #gprev, #gdesc, #gtags, #gmeta, #ghelp, #shelp, #ehelp, #geps, #wpc, #wsettings, #wclose) { display: none; }
+body.web.pin #ginfo, body.web.pin.dock #ginfo { min-height: 0; margin: 0; }
+body.web.pin #gtitle { font-size: 17px; }
+body.web.pin #gprog { font-size: 13px; }
+body.web.pin #gbtns button { min-height: 44px; padding: 0 14px; font-size: 13px; }
+body.web.pin :is(#gtimes, .grow) { grid-template-columns: 68px minmax(0, 1fr); gap: 4px; }
+body.web.pin #gtimes { height: 22px; font-size: 12px; }
+body.web.pin #gclock { font-size: 10px; }
+body.web.pin .grow { height: 56px; }
+body.web.pin .gid b { font-size: 17px; }
+body.web.pin .glogo img, body.web.pin .glogo.own img { width: 30px; height: 30px; }
+body.web.pin .gname { font-size: 10px; }
+body.web.pin .bt { font-size: 14px; }
+body.web.pin .bs { font-size: 11px; }
+body.web.pin .ghead { height: 30px; font-size: 10px; }
+@media (max-height: 500px) { body.web.pin .grow { height: 48px; } }
+/* messages sit over the guide, above the buttons */
+body.web.pin :is(#msg, #pchint.on) { position: fixed; top: auto; left: calc(var(--gx) + 8px); right: 8px; bottom: calc(var(--bar) + 8px); width: auto; height: auto; z-index: 72; padding: 10px 12px; border-radius: 12px; background: #0a0522; font-size: 14px; }
+body.web.pin #pchint.on { display: block; }
+body.web.pin #touchbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; position: fixed; z-index: 71; left: 0; right: 0; bottom: 0; height: var(--bar); padding: 6px 8px 8px; background: #0a0522; pointer-events: auto; }
+body.web.pin #touchbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 56px; padding: 0; border: 1px solid rgba(255, 255, 255, .28); border-radius: 12px; background: rgba(255, 255, 255, .1); color: #fff; font: 700 12px/1.2 system-ui, sans-serif; white-space: nowrap; }
+body.web.pin #touchbar button:active { background: rgba(255, 255, 255, .28); }
+body.web.pin #touchbar button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+body.web.pin #touchbar button:disabled { opacity: .45; }
+body.web.pin #touchbar button[aria-pressed="true"] { border-color: var(--cyan); color: var(--cyan); }
+body.web.pin #tfav[aria-pressed="true"] svg { fill: currentColor; }
+@media (orientation: landscape) and (max-height: 500px) {
+  body.web.pin { --bar: 56px; }
+  body.web.pin #touchbar { padding: 4px 8px; }
+  body.web.pin #touchbar button { min-height: 48px; flex-direction: row; gap: 6px; }
 }
 /* the start screen's wordmark fits a narrow screen */
 body.web #start .logo { height: auto; max-height: 34vh; width: auto; max-width: 86vw; object-fit: contain; }
