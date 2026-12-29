@@ -56,7 +56,8 @@ const TOUCHBAR = `<nav id="touchbar" aria-label="TV controls">
   ${key("tmute", "Mute", '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>')}
   ${key("tplayer", "Controls", '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>')}
   ${key("tfull", "Full", '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>').replace('id="tfull"', 'id="tfull" aria-label="Full screen" hidden')}
-</nav>`;
+</nav>
+<div id="fsnote" role="status"><p></p><button type="button" id="fsok">OK</button></div>`;
 const BUTTONS = `  <button type="button" id="wpc">Player Controls (P)</button>
         <button type="button" id="wsettings">Settings (S)</button>
         <button type="button" id="wclose">Close Guide (G)</button>

@@ -104,7 +104,7 @@ body.web.tight :is(#nextlive, #msg, #digits, #banner, #upnext) { visibility: hid
 @media (hover: none) { body.web { cursor: pointer; } }
 
 /* a finger: the TV's buttons along the bottom. The player is kept above them (stage.js), never under */
-#touchbar { display: none; }
+#touchbar, #fsnote { display: none; }
 @media (pointer: coarse) {
   body.web { --bar: 72px; }
   body.web #touchbar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; position: fixed; z-index: 60; left: 0; right: 0; bottom: 0; height: var(--bar); padding: 6px 8px 8px; background: rgba(10, 5, 34, .92); pointer-events: auto; }
@@ -115,6 +115,13 @@ body.web.tight :is(#nextlive, #msg, #digits, #banner, #upnext) { visibility: hid
   body.web:has(:is(#guide, #settings, #eps, #quit, #upd).on) #touchbar, body.web.pc #touchbar, body.web.tight #touchbar { display: none; }
   body.web #banner, body.web #upnext, body.web #pchint { bottom: calc(var(--bar) + 8px); }
   body.web #bhint { display: none; } /* a key to press */
+  /* how to get full screen where the button cannot: in the banner's place, under the player, never over it */
+  body.web #fsnote.on { display: flex; align-items: center; gap: 12px; position: fixed; z-index: 55; left: 8px; right: 8px; bottom: calc(var(--bar) + 8px); padding: 10px 12px; border: 2px solid var(--cyan); border-radius: 12px; background: #0a0522; color: #fff; font: 600 15px/1.35 system-ui, sans-serif; pointer-events: auto; }
+  body.web #fsnote p { flex: 1; margin: 0; }
+  body.web #fsok { min-width: 56px; min-height: 44px; border: 1px solid #fff; border-radius: 10px; background: transparent; color: #fff; font: inherit; white-space: nowrap; }
+  body.web #fsok:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  body.web:has(#fsnote.on) :is(#banner, #upnext) { display: none; }
+  body.web:has(:is(#guide, #settings, #eps, #quit, #upd).on) #fsnote, body.web.pc #fsnote { display: none; }
   body.web #ltn, body.web #brk { padding-bottom: calc(var(--bar) + 12px); }
 }
 @media (pointer: coarse) and (orientation: portrait) {
@@ -134,6 +141,8 @@ body.web.tight :is(#nextlive, #msg, #digits, #banner, #upnext) { visibility: hid
   body.web #bnum { font-size: 24px; }
   body.web #bmain { min-width: 0; overflow: hidden; }
   body.web #bnext { display: none; }
+  body.web:has(#fsnote.on) #touchbar { display: none; } /* too short for both: OK brings the buttons back */
+  body.web #fsnote.on { bottom: 8px; padding: 4px 10px; font-size: 14px; }
 }
 /* the start screen's wordmark fits a narrow screen */
 body.web #start .logo { height: auto; max-height: 34vh; width: auto; max-width: 86vw; object-fit: contain; }
