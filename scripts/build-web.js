@@ -50,14 +50,11 @@ const MANIFEST = JSON.stringify({ name: "LTN TV", short_name: "LTN TV", descript
 const ICON = (d) => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const key = (id, label, d) => `<button type="button" id="${id}">${ICON(d)}<span>${label}</span></button>`;
 const TOUCHBAR = `<nav id="touchbar" aria-label="TV controls">
-  ${key("tdown", "CH down", '<path d="m5 9 7 7 7-7"/>')}
-  ${key("tup", "CH up", '<path d="m5 15 7-7 7 7"/>')}
-  ${key("tguide", "Guide", '<path d="M4 6h16M4 12h16M4 18h16"/>')}
-  ${key("tmute", "Mute", '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>')}
+  ${key("teps", "Episodes", '<path d="M4 6h16M4 12h10M4 18h10"/><path d="m17 13 4 2.5-4 2.5z"/>')}
   ${key("tplayer", "Controls", '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>')}
-  ${key("tfull", "Full", '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>').replace('id="tfull"', 'id="tfull" aria-label="Full screen" hidden')}
-</nav>
-<div id="fsnote" role="status"><p></p><button type="button" id="fsok">OK</button></div>`;
+  ${key("tsettings", "Settings", '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>')}
+  ${key("tfav", "Favorite", '<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z"/>')}
+</nav>`;
 const BUTTONS = `  <button type="button" id="wpc">Player Controls (P)</button>
         <button type="button" id="wsettings">Settings (S)</button>
         <button type="button" id="wclose">Close Guide (G)</button>

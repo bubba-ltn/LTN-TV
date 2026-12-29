@@ -43,75 +43,49 @@ function webWithdraw() { // forget the agreement and everything this page saved;
     const key = src && tuneGen + " " + src;
     if (key !== watched) { watched = key; since = Date.now(); played = false; }
     if (ytInfo.playerState === 1) played = true;
-    const msg = el("msg"), stuck = !!key && !played && Date.now() - since >= 8000 && !inPlayerControls() && mode === "tv";
+    const msg = el("msg"), stuck = !!key && !played && Date.now() - since >= 8000 && !inPlayerControls() && (mode === "tv" || PLATFORM.pinned);
     if (stuck && !msg.textContent) showMsg(HINT);
     else if (!stuck && msg.textContent === HINT) showMsg("");
   }, 1000);
 
-  // The bar of TV buttons, for a finger (web.css shows it only where there is one). Each does what its key does.
-  el("tdown").onclick = () => surf(-1);
-  el("tup").onclick = () => surf(1);
-  el("tguide").onclick = () => openGuide();
-  el("tplayer").onclick = () => setPlayerControls(true);
-  const muteLabel = () => {
-    const text = S.muteWindow ? "Unmute" : "Mute", label = el("tmute").querySelector("span");
-    if (label.textContent !== text) label.textContent = text;
-    el("tmute").classList.toggle("off", !!S.muteWindow);
-  };
-  el("tmute").onclick = () => { toggleMute(); muteLabel(); };
-  setInterval(muteLabel, 1000);
-
-  // Full screen. Where a page can have it, the button does it. An iPhone cannot (no page can there, in any browser), so the button says how to
-  // get the same from the home screen. From the home screen there are no bars left to hide, so no button.
-  const onHome = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); // an iPad calls itself a Mac
-  const fullNow = () => document.fullscreenElement || document.webkitFullscreenElement;
-  const howTo = () => {
-    el("fsnote").querySelector("p").textContent = ios
-      ? "For full screen: open this page in Safari, tap Share, then Add to Home Screen. Open LTN TV from its new icon."
-      : "This browser can\u2019t go full screen. In its menu choose Add to Home screen, then open LTN TV from the new icon.";
-    el("fsnote").classList.add("on");
-  };
-  el("tfull").hidden = onHome;
-  el("tfull").onclick = () => {
-    const page = document.documentElement, ask = page.requestFullscreen || page.webkitRequestFullscreen;
-    if (fullNow()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-    else if (ask && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) Promise.resolve(ask.call(page)).catch(howTo);
-    else if (el("fsnote").classList.contains("on")) el("fsnote").classList.remove("on");
-    else howTo();
-  };
-  el("fsok").onclick = () => el("fsnote").classList.remove("on");
-  for (const change of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(change, () => {
-    el("tfull").querySelector("span").textContent = fullNow() ? "Exit" : "Full";
-    el("tfull").setAttribute("aria-label", fullNow() ? "Exit full screen" : "Full screen");
-  });
+  // Phones: the guide stays open beside the video, with these under both.
+  const pinned = PLATFORM.pinned;
+  document.body.classList.toggle("pin", pinned);
+  const shut = () => { closeSettings(); closeEpisodes(); };
+  el("teps").onclick = () => { const open = epsOpen; shut(); if (!open) openEpisodes(); barState(); };
+  el("tsettings").onclick = () => { const open = settingsOpen; shut(); if (!open) openSettings(); barState(); };
+  el("tplayer").onclick = () => { shut(); togglePlayerControls(); barState(); };
+  el("tfav").onclick = () => { toggleFav(channels[tuned]?.id); renderGuide(); renderSettings(); barState(); };
+  function barState() {
+    const channel = channels[tuned];
+    el("teps").disabled = !channel || !ltnSource(channel);
+    el("tplayer").disabled = !playerUp() && !inPlayerControls();
+    el("tplayer").setAttribute("aria-pressed", String(inPlayerControls()));
+    el("tfav").setAttribute("aria-pressed", String(!!channel && isFav(channel.id)));
+  }
+  if (pinned) {
+    setInterval(barState, 500);
+    document.addEventListener("playercontrols", barState);
+  }
 
   // With a finger there are no keys to name: the buttons drop their "(G)", and the two hints say what to tap.
-  const touch = matchMedia("(pointer: coarse)").matches;
-  if (touch) {
+  if (pinned) {
     const plain = () => {
-      for (const b of document.querySelectorAll("#gbtns button, #sclose, #eclose")) {
-        const text = b.textContent.replace(/\s*\((?:[A-Z]|ESC|Esc)\)$/, "");
+      for (const b of document.querySelectorAll("#gbtns button, #sclose, #eclose, #srows .sl, #erows .sl, #ltnpause")) {
+        const text = b.textContent.replace(/\s*\((?:[A-Z]|ESC|Esc)\)(?=:|$)/, "").replace("SPACE =", "TAP =");
         if (text !== b.textContent) b.textContent = text;
       }
     };
     plain();
-    for (const id of ["gbtns", "sclose", "eclose"]) new MutationObserver(plain).observe(el(id), { childList: true, subtree: true, characterData: true });
-    el("pchint").textContent = "PLAYER CONTROLS ON: tap the video to skip ads or use links. Tap here to go back to TV.";
+    for (const id of ["gbtns", "sclose", "eclose", "srows", "erows", "ltnpause"]) new MutationObserver(plain).observe(el(id), { childList: true, subtree: true, characterData: true });
+    el("pchint").textContent = "PLAYER CONTROLS ON: tap the video to skip ads or use links. Tap here to lock it again.";
   }
 
-  // Swipes. Watching: up or down changes channel. In the guide: up or down for more channels, sideways for earlier or later.
+  // Touch in the guide: swipe up or down for more channels, sideways for earlier or later.
   let from = null;
-  addEventListener("touchstart", (e) => { from = e.touches.length === 1 && !e.target.closest("#touchbar, #fsnote, #settings, #eps, #ltn, #brk, #start") ? e.touches[0] : null; }, { passive: true });
+  addEventListener("touchstart", (e) => { from = mode === "guide" && e.touches.length === 1 && !e.target.closest("#touchbar, #settings, #eps, #ltn, #brk, #start") ? e.touches[0] : null; }, { passive: true });
   addEventListener("touchend", (e) => {
-    if (!from) return;
-    if (mode === "tv") {
-      const dy = e.changedTouches[0].clientY - from.clientY, dx = e.changedTouches[0].clientX - from.clientX;
-      from = null;
-      if (started && !settingsOpen && !epsOpen && Math.abs(dy) >= 60 && Math.abs(dy) > Math.abs(dx)) surf(dy < 0 ? 1 : -1);
-      return;
-    }
-    if (mode !== "guide") return;
+    if (!from || mode !== "guide") return;
     const x = e.changedTouches[0].clientX - from.clientX, y = e.changedTouches[0].clientY - from.clientY;
     from = null;
     if (Math.max(Math.abs(x), Math.abs(y)) < 40) return; // a tap
@@ -119,11 +93,12 @@ function webWithdraw() { // forget the agreement and everything this page saved;
     else guideRows(Math.sign(-y) * Math.max(1, Math.round(Math.abs(y) / 60)), false);
   }, { passive: true });
 
-  // turning the phone can make or take the room Twitch needs
+  // turning the phone re-fills the guide, and can make or take the room Twitch needs
   let room = PLATFORM.twitchFits();
   addEventListener("resize", () => {
     const fits = PLATFORM.twitchFits();
     if (fits !== room && started && el("tw").classList.contains("on")) tune(tuned, false);
     room = fits;
+    renderGuide();
   });
 })();

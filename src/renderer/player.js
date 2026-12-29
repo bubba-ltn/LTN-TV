@@ -254,7 +254,7 @@ function setPlayerControls(on, resume = true) {
 function togglePlayerControls() { setPlayerControls(!inPlayerControls()); }
 /** The Daily Audio Bible, and only it, starts with player controls on. */
 function defaultControls() {
-  if (mode === "tv" && !settingsOpen && !epsOpen && !inPlayerControls() && channels[tuned]?.id === "ltn-bible" && playerUp()) setPlayerControls(true);
+  if ((mode === "tv" || PLATFORM.pinned) && !settingsOpen && !epsOpen && !inPlayerControls() && channels[tuned]?.id === "ltn-bible" && playerUp()) setPlayerControls(true);
 }
 
 /* ---------- guide ---------- */
@@ -317,7 +317,7 @@ function openGuide() {
   requestPreview();
 }
 function closeGuide(changing = false) { // changing: another channel follows, so its player fades in too
-  if (mode !== "guide") return;
+  if (mode !== "guide" || PLATFORM.pinned) return; // on a phone the guide never closes
   mode = "tv";
   const fade = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (fade) {
@@ -339,6 +339,7 @@ function endGuideFade() {
 }
 function watch(index) {
   closeGuide(index !== tuned);
+  if (PLATFORM.pinned) { gCh = index; gTime = nowSeconds(); } // the guide stays up: its highlight goes with the choice
   select(index);
 }
 
@@ -409,7 +410,7 @@ function guideRow(index, now) {
     block.append(make("span", "bt", (before ? "◂ " : "") + p.t));
     if (p.sub) block.append(make("span", "bs", p.sub));
     block.onclick = () => {
-      if (selected) return watch(index);
+      if (selected || PLATFORM.pinned) return watch(index);
       gCh = index;
       gTime = Math.max(p.s, nowSeconds());
       renderGuide();
@@ -449,7 +450,7 @@ function guideInfo(now) {
 function renderGuide() {
   if (mode !== "guide" || !channels.length) return;
   const phone = PLATFORM.web && matchMedia("(max-width: 700px) and (orientation: portrait)").matches; // web.css
-  SPAN = phone ? 3600 : 7200;
+  SPAN = phone || PLATFORM.pinned ? 3600 : 7200;
   const now = nowSeconds();
   gTime = Math.max(gTime, now);
   gEdge = Math.max(gEdge, halfHourBefore(now));
@@ -463,10 +464,10 @@ function renderGuide() {
     return tick;
   }));
 
-  $("#gprev").hidden = gCh === tuned && playerUp(); // the real player is docked there instead
+  $("#gprev").hidden = PLATFORM.pinned || (gCh === tuned && playerUp()); // the real player is docked there instead
   guideInfo(now); // written first: the rows are counted in the room it leaves
   const rows = $("#grows"), gap = 0; // rows touch: each section is one surface
-  const fit = Math.max(PLATFORM.web ? 1 : 3, Math.floor((rows.clientHeight + gap) / ((phone ? 56 : PLATFORM.web && innerHeight <= 500 ? 48 : innerHeight * 0.084) + gap)));
+  const fit = Math.max(PLATFORM.web ? 1 : 3, Math.floor((rows.clientHeight + gap) / ((PLATFORM.pinned ? (innerHeight <= 500 ? 48 : 56) : phone ? 56 : PLATFORM.web && innerHeight <= 500 ? 48 : innerHeight * 0.084) + gap)));
   const highlight = list.indexOf(gCh), group = list.findIndex((i) => channels[i].grp === "NCMC");
   const firstRow = (count) => Math.max(0, Math.min(Math.max(Math.min(gTop, highlight), highlight - count + 1), list.length - count));
   let count = fit;
@@ -641,8 +642,8 @@ function webSettings(groups) {
   groups.WATCHING[0].tog = () => nudgeVolume(S.volume >= 1 ? -1 : 0.1); // a tap: louder, then round to silent
   delete groups.ACCOUNTS;
   delete groups["LTN NEWS"];
-  if (document.fullscreenEnabled) groups["APP AND WINDOW"] = [{ l: "FULL SCREEN (F)", v: onOff(!!document.fullscreenElement), tog: () => fullscreen() }];
-  else delete groups["APP AND WINDOW"]; // an iPhone
+  if (document.fullscreenEnabled && !PLATFORM.pinned) groups["APP AND WINDOW"] = [{ l: "FULL SCREEN (F)", v: onOff(!!document.fullscreenElement), tog: () => fullscreen() }];
+  else delete groups["APP AND WINDOW"]; // a phone or tablet, or a browser without it
   groups["LOVE THY NERD"] = [open("ADVERTISE WITH US", LTN_SITE + "/advertise/"), open("JOIN LTN TV", LTN_SITE + "/join/")];
   groups["ABOUT AND LEGAL"] = [
     open("PRIVACY NOTICE", LTN_WEB.api + "/privacy"),
@@ -980,12 +981,13 @@ addEventListener("keydown", (e) => {
 document.addEventListener("click", (e) => {
   if (update || quitAsked) return;
   if (!started) return begin();
+  if (PLATFORM.pinned && e.target.closest("#ltnpause")) return ltnTogglePause();
   if (settingsOpen || epsOpen || mode !== "tv") return;
-  if (e.target.closest("#pchint, #upnext, a, #start, #touchbar, #fsnote")) return;
+  if (e.target.closest("#pchint, #upnext, a, #start, #touchbar")) return;
   if (e.target.closest("#ltnpause")) return ltnTogglePause();
   openGuide();
 }, true);
-document.addEventListener("dblclick", (e) => { if (started && !e.target.closest("#upnext, #touchbar, #fsnote")) fullscreen(); });
+document.addEventListener("dblclick", (e) => { if (started && !PLATFORM.pinned && !e.target.closest("#upnext")) fullscreen(); });
 addEventListener("wheel", (e) => {
   if (!started || update || quitAsked || !e.deltaY) return;
   const down = e.deltaY > 0;
@@ -1065,6 +1067,7 @@ function begin() {
   if (asked >= 0) { tuned = asked; history.replaceState(null, "", location.pathname + location.search); } // used once, so a reload keeps your own channel
   tune(tuned);
   firstRunTip();
+  if (PLATFORM.pinned) { openGuide(); defaultControls(); }
   bridge.accountStatus?.().then(setAccounts).catch(() => {});
   bridge.onAccount?.(setAccounts);
 }

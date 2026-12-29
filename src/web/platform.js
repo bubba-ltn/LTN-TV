@@ -5,11 +5,17 @@ const PLATFORM = {
   autoStart: false,      // sound needs a tap
   spotify: false,        // covers would need a request per playlist to Spotify
   controls: 0, fs: 0,    // as in the app: the picture only
+  // A phone or tablet: the video and the guide are on screen together all the time (web.css "pin").
+  get pinned() { return typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches; },
   embedExtra: "&origin=" + encodeURIComponent(location.origin),
   reloadStuck: false,    // a browser may hold a player until it is tapped: reloading it would undo the tap
   twitchScript: false,   // no Twitch code runs in our page: its player is a plain frame
   twitchParent: location.hostname,
-  twitchFits: () => document.documentElement.clientWidth >= 400 && document.documentElement.clientHeight >= 360,
+  twitchFits() {
+    const w = document.documentElement.clientWidth, h = document.documentElement.clientHeight;
+    if (!PLATFORM.pinned) return w >= 400 && h >= 360;
+    return w > h ? w >= 620 && h >= 356 : w >= 400 && h >= 600; // beside or above the guide and its buttons
+  },
   // Twitch's player may not be smaller than 400 x 300: on a smaller screen it is not loaded, and a link stands in its place
   twitchRoom(login) {
     if (PLATFORM.twitchFits()) return true;
