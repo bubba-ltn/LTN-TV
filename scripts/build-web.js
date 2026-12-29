@@ -20,7 +20,7 @@ function swap(text, from, to) {
   return parts[0] + to + parts[1];
 }
 
-const csp = (api) => "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src " + api
+const csp = (api) => "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; connect-src " + api
   + "; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.twitch.tv; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'";
 
 const meta = (title) => `<meta name="viewport" content="width=device-width, initial-scale=1">
@@ -117,12 +117,13 @@ function build({ out = path.join(ROOT, "web-dist", "watch"), api = API } = {}) {
   fs.copyFileSync(path.join(SRC, "renderer", "bible.svg"), path.join(out, "bible.svg"));
   fs.copyFileSync(path.join(SRC, "renderer", "news.svg"), path.join(out, "news.svg"));
   fs.copyFileSync(path.join(SRC, "renderer", "longplay.svg"), path.join(out, "longplay.svg"));
+  for (const f of ["manrope-latin.woff2", "manrope-latin-ext.woff2", "unbounded-latin.woff2", "unbounded-latin-ext.woff2", "OFL-manrope.txt", "OFL-unbounded.txt"]) fs.copyFileSync(path.join(SRC, "renderer", f), path.join(out, f));
   return out;
 }
 
 /** Local preview only: this computer, this folder, at /watch/. */
 function serve(dir, port) {
-  const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json" };
+  const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webp": "image/webp", ".woff2": "font/woff2", ".txt": "text/plain", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json" };
   return http.createServer((req, res) => {
     const url = new URL(req.url, "http://localhost").pathname;
     if (url === "/watch" || url === "/") return res.writeHead(302, { Location: "/watch/" }).end();
