@@ -140,7 +140,7 @@ body.web.pin .ghead { height: 30px; font-size: 10px; }
 body.web.pin :is(#msg, #pchint.on) { position: fixed; top: auto; left: calc(var(--gx) + 8px); right: 8px; bottom: calc(var(--bar) + 8px); width: auto; height: auto; z-index: 72; padding: 10px 12px; border-radius: 12px; background: #0a0522; font-size: 14px; }
 body.web.pin #pchint.on { display: block; }
 body.web.pin #touchbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; position: fixed; z-index: 71; left: 0; right: 0; bottom: 0; height: var(--bar); padding: 6px 8px 8px; background: #0a0522; pointer-events: auto; }
-body.web.pin #touchbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 56px; padding: 0; border: 1px solid rgba(255, 255, 255, .28); border-radius: 12px; background: rgba(255, 255, 255, .1); color: #fff; font: 700 12px/1.2 var(--ui); white-space: nowrap; }
+body.web.pin #touchbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 56px; padding: 0; border: 1px solid rgba(255, 255, 255, .38); border-radius: 22px; background: linear-gradient(180deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .07)); -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -1px 0 rgba(255, 255, 255, .1); color: #fff; font: 700 12px/1.2 var(--ui); white-space: nowrap; }
 body.web.pin #touchbar button:active { background: rgba(255, 255, 255, .28); }
 body.web.pin #touchbar button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 body.web.pin #touchbar button:disabled { opacity: .45; }
