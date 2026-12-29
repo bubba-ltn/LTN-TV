@@ -61,14 +61,29 @@ function webWithdraw() { // forget the agreement and everything this page saved;
   el("tmute").onclick = () => { toggleMute(); muteLabel(); };
   setInterval(muteLabel, 1000);
 
-  // Full screen, offered only where a page can have it: not on an iPhone, and not from the home screen, which has no bars to hide.
+  // Full screen. Where a page can have it, the button does it. An iPhone cannot (no page can there, in any browser), so the button says how to
+  // get the same from the home screen. From the home screen there are no bars left to hide, so no button.
   const onHome = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  el("tfull").hidden = !document.fullscreenEnabled || onHome;
-  el("tfull").onclick = () => fullscreen();
-  document.addEventListener("fullscreenchange", () => {
-    const full = !!document.fullscreenElement;
-    el("tfull").querySelector("span").textContent = full ? "Exit" : "Full";
-    el("tfull").setAttribute("aria-label", full ? "Exit full screen" : "Full screen");
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); // an iPad calls itself a Mac
+  const fullNow = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const howTo = () => {
+    el("fsnote").querySelector("p").textContent = ios
+      ? "For full screen: open this page in Safari, tap Share, then Add to Home Screen. Open LTN TV from its new icon."
+      : "This browser can\u2019t go full screen. In its menu choose Add to Home screen, then open LTN TV from the new icon.";
+    el("fsnote").classList.add("on");
+  };
+  el("tfull").hidden = onHome;
+  el("tfull").onclick = () => {
+    const page = document.documentElement, ask = page.requestFullscreen || page.webkitRequestFullscreen;
+    if (fullNow()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else if (ask && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) Promise.resolve(ask.call(page)).catch(howTo);
+    else if (el("fsnote").classList.contains("on")) el("fsnote").classList.remove("on");
+    else howTo();
+  };
+  el("fsok").onclick = () => el("fsnote").classList.remove("on");
+  for (const change of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(change, () => {
+    el("tfull").querySelector("span").textContent = fullNow() ? "Exit" : "Full";
+    el("tfull").setAttribute("aria-label", fullNow() ? "Exit full screen" : "Full screen");
   });
 
   // With a finger there are no keys to name: the buttons drop their "(G)", and the two hints say what to tap.
@@ -87,7 +102,7 @@ function webWithdraw() { // forget the agreement and everything this page saved;
 
   // Swipes. Watching: up or down changes channel. In the guide: up or down for more channels, sideways for earlier or later.
   let from = null;
-  addEventListener("touchstart", (e) => { from = e.touches.length === 1 && !e.target.closest("#touchbar, #settings, #eps, #ltn, #brk, #start") ? e.touches[0] : null; }, { passive: true });
+  addEventListener("touchstart", (e) => { from = e.touches.length === 1 && !e.target.closest("#touchbar, #fsnote, #settings, #eps, #ltn, #brk, #start") ? e.touches[0] : null; }, { passive: true });
   addEventListener("touchend", (e) => {
     if (!from) return;
     if (mode === "tv") {
