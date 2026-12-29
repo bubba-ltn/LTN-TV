@@ -442,6 +442,7 @@ function guideInfo(now) {
   $("#gleft").textContent = beside;
   $("#gmeta").textContent = meta.filter(Boolean).join("  •  ");
   $("#gdesc").textContent = description || "";
+  $("#gdesc").classList.toggle("next", !!(p.sched && p.next)); // phones show this line only when it says what is up next
   $("#geps").hidden = !ltnSource(channel);
   $("#glive").hidden = !ltnOffLive();
   $("#gtags").textContent = [isFav(channel.id) ? "★ FAVORITE" : "", channel.cat].filter(Boolean).join("  •  ");

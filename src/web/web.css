@@ -1,5 +1,6 @@
 /* The browser version looks as the app does (index.html). Here: only what a browser and a phone need. Nothing is ever drawn over a player,
    YouTube's stays at least 200 x 200 and Twitch's at least 400 x 300. */
+:root { --ui: "LTN UI", system-ui, sans-serif; }
 body.web { height: 100vh; height: 100dvh; overscroll-behavior: none; touch-action: manipulation; }
 body.web [hidden] { display: none !important; }
 body.web #twp a { color: var(--cyan); pointer-events: auto; } /* the narrow-screen notice is not a player */
@@ -120,6 +121,9 @@ body.web.pin :is(#banner, #upnext, #nextlive, #ltntip, #digits, #gprev, #gdesc, 
 body.web.pin #ginfo, body.web.pin.dock #ginfo { min-height: 0; margin: 0; }
 body.web.pin #gtitle { font-size: 17px; }
 body.web.pin #gprog { font-size: 13px; }
+body.web.pin #gdesc.next { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; flex: none; min-height: 0; margin: 2px 0 0; font-size: 13px; line-height: 1.35; }
+/* upright: room between the video and the title under it */
+@media (orientation: portrait) { body.web.pin :is(#guide, #settings, #eps) { padding-top: calc(var(--gy) + 18px); } }
 body.web.pin #gbtns button { min-height: 44px; padding: 0 14px; font-size: 13px; }
 body.web.pin :is(#gtimes, .grow) { grid-template-columns: 68px minmax(0, 1fr); gap: 4px; }
 body.web.pin #gtimes { height: 22px; font-size: 12px; }
@@ -136,7 +140,7 @@ body.web.pin .ghead { height: 30px; font-size: 10px; }
 body.web.pin :is(#msg, #pchint.on) { position: fixed; top: auto; left: calc(var(--gx) + 8px); right: 8px; bottom: calc(var(--bar) + 8px); width: auto; height: auto; z-index: 72; padding: 10px 12px; border-radius: 12px; background: #0a0522; font-size: 14px; }
 body.web.pin #pchint.on { display: block; }
 body.web.pin #touchbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; position: fixed; z-index: 71; left: 0; right: 0; bottom: 0; height: var(--bar); padding: 6px 8px 8px; background: #0a0522; pointer-events: auto; }
-body.web.pin #touchbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 56px; padding: 0; border: 1px solid rgba(255, 255, 255, .28); border-radius: 12px; background: rgba(255, 255, 255, .1); color: #fff; font: 700 12px/1.2 system-ui, sans-serif; white-space: nowrap; }
+body.web.pin #touchbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 56px; padding: 0; border: 1px solid rgba(255, 255, 255, .28); border-radius: 12px; background: rgba(255, 255, 255, .1); color: #fff; font: 700 12px/1.2 var(--ui); white-space: nowrap; }
 body.web.pin #touchbar button:active { background: rgba(255, 255, 255, .28); }
 body.web.pin #touchbar button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 body.web.pin #touchbar button:disabled { opacity: .45; }

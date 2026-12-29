@@ -2,9 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://player.twitch.tv; style-src 'unsafe-inline'; img-src 'self' https: data:; media-src 'self' blob:; connect-src 'self'; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.twitch.tv; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://player.twitch.tv; style-src 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; media-src 'self' blob:; connect-src 'self'; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.twitch.tv; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>LTN TV</title>
 <style>
+/* the brand kit's fonts, served from our own files: Manrope for text, Unbounded for headings */
+@font-face { font-family: "LTN UI"; font-weight: 200 800; font-display: swap; size-adjust: 94%; src: url("manrope-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "LTN UI"; font-weight: 200 800; font-display: swap; size-adjust: 94%; src: url("manrope-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "LTN Display"; font-weight: 200 900; font-display: swap; size-adjust: 66%; src: url("unbounded-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "LTN Display"; font-weight: 200 900; font-display: swap; size-adjust: 66%; src: url("unbounded-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+button, input, select { font-family: inherit; }
+#guide .gname { letter-spacing: -.02em; overflow-wrap: anywhere; } /* the brand font is wider than the system one */
+h1, h2, #ltnhead { font-family: "LTN Display", "LTN UI", system-ui, sans-serif; }
 /* ---------- tokens ---------- */
 :root {
   --yellow: #46dcff; --orange: #ff3cc0; /* historical names: highlight cyan and magenta accent */
@@ -21,7 +29,7 @@
 
 /* ---------- base ---------- */
 * { box-sizing: border-box; }
-html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #05020f; color: #fff; user-select: none; font-family: "Roboto Condensed", "Arial Narrow", Arial, sans-serif; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #05020f; color: #fff; user-select: none; font-family: "LTN UI", "Segoe UI", system-ui, sans-serif; }
 body { background: #000 url(bg.webp) center / cover no-repeat; } /* the pattern shows around and behind everything */
 body.idle, body.idle * { cursor: none; }
 [hidden] { display: none !important; }
@@ -218,7 +226,7 @@ body #yt, body #tw { transition: opacity .5s ease-out; } /* the player's black b
 .grow { height: 8.4vh; }
 .gch, .blk { display: flex; min-width: 0; }
 /* Liquid Glass: two frosted panels per section (channels, programmes), split by hairlines. Only the selected programme is solid. */
-#guide { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+#guide { font-family: "LTN UI", "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .gch, .gtrack { background: rgba(255, 255, 255, .05); -webkit-backdrop-filter: saturate(160%) brightness(.74) blur(6px); backdrop-filter: saturate(160%) brightness(.74) blur(6px); text-shadow: 0 1px 3px rgba(8, 3, 26, .55); border-bottom: 1px solid var(--hair); }
 .grow.last .gch, .grow.last .gtrack, .grow:last-child .gch, .grow:last-child .gtrack { border-bottom-color: transparent; }
 .grow:first-child .gch, .grow:first-child .gtrack, .ghead + .grow .gch, .ghead + .grow .gtrack { border-top-left-radius: var(--r-l); border-top-right-radius: var(--r-l); }
